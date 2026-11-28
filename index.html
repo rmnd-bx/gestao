@@ -107,6 +107,7 @@ button{cursor:pointer}
 .card-foot{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .card-foot svg{width:14px;height:14px}
 .card-foot .late{color:var(--danger);font-weight:600}
+.card.card-late{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger) inset}
 .card-foot .avatar{margin-left:auto}
 .avatar{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;color:#000;flex:none}
 .avatar.Danilo{background:var(--p-danilo)}
@@ -391,7 +392,7 @@ function cardEl(id,t){
   const late=t.due&&t.status!=='concluido'&&t.due<todayStr();
   const bs=badgesFor(t);
   const ncom=Array.isArray(t.comments)?t.comments.length:0;
-  const c=h('button',{type:'button',class:'card',draggable:'true',onclick:()=>openModal(id)},
+  const c=h('button',{type:'button',class:late?'card card-late':'card',draggable:'true',onclick:()=>openModal(id)},
     h('p',{class:'card-title'},t.title||'Sem título'),
     bs.length?h('div',{class:'badges'},bs):null,
     h('div',{class:'card-foot'},h('span',{html:ICON.cal,'aria-hidden':'true',style:'display:flex'}),h('span',{class:late?'late':null},fmtDate(t.due)+(late?' · atrasada':'')),
