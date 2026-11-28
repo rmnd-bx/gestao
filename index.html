@@ -212,8 +212,12 @@ textarea#f-sub{min-height:72px}
 .login-box p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
 .login-box .btn{justify-content:center}
 .login-err{color:var(--danger)!important}
-.btn-logout{border:0;background:transparent;color:var(--muted);font-weight:600;font-size:12px;padding:6px 4px}
-.btn-logout:hover{color:var(--fg)}
+.btn-logout{margin-top:auto;display:flex;align-items:center;gap:10px;width:100%;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--muted);font-weight:600;font-size:13px;padding:10px 12px;text-align:left}
+.btn-logout svg{flex:none}
+.btn-logout .lo-text{display:flex;flex-direction:column;min-width:0}
+.btn-logout small{font-size:10px;font-weight:500;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn-logout:hover{color:var(--fg);background:var(--card)}
+@media (max-width:820px){.btn-logout{margin-top:0;margin-left:auto;width:auto;padding:8px 10px}.btn-logout small{display:none}}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -230,13 +234,15 @@ textarea#f-sub{min-height:72px}
     auth.onAuthStateChanged(user=>{
       document.getElementById('login').hidden=!!user;
       if(!user) return;
-      const top=document.querySelector('.top');
-      if(top&&!document.getElementById('btn-logout')){
+      const side=document.querySelector('.side');
+      if(side&&!document.getElementById('btn-logout')){
         const b=document.createElement('button');
         b.type='button'; b.id='btn-logout'; b.className='btn-logout';
-        b.textContent='Sair ('+(user.email||'')+')';
+        b.title=user.email||'';
+        b.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg><span class="lo-text"><span>Sair</span><small></small></span>';
+        b.querySelector('small').textContent=user.email||'';
         b.onclick=()=>auth.signOut().then(()=>location.reload());
-        top.append(b);
+        side.append(b);
       }
       resolve(fs);
     });
@@ -366,8 +372,7 @@ function render(){
   board.replaceChildren(...COLS.map(col=>{
     const items=list.filter(([,t])=>(COLS.some(c=>c.id===t.status)?t.status:'backlog')===col.id).sort(sortTasks);
     const body=h('div',{class:'col-body','data-col':col.id},
-      items.length?items.map(([id,t])=>cardEl(id,t)):h('div',{class:'empty-col'},col.id==='backlog'&&!Object.keys(tasks).length?'Nenhuma tarefa ainda. Crie a primeira no botão abaixo.':'Arraste tarefas para cá.'),
-      h('button',{type:'button',class:'add-in-col',onclick:()=>openModal('new',col.id)},'+ Adicionar tarefa')
+      items.length?items.map(([id,t])=>cardEl(id,t)):h('div',{class:'empty-col'},col.id==='backlog'&&!Object.keys(tasks).length?'Nenhuma tarefa ainda. Crie a primeira em "Nova tarefa".':'Arraste tarefas para cá.')
     );
     body.addEventListener('dragover',e=>{e.preventDefault();body.classList.add('over');});
     body.addEventListener('dragleave',e=>{ if(!body.contains(e.relatedTarget)) body.classList.remove('over'); });
