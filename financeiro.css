@@ -51,7 +51,7 @@
 .tip .v{float:right;margin-left:16px;font-variant-numeric:tabular-nums;font-weight:600}
 
 /* Receitas: barra do mês e tabelas */
-.fin-sec{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.fin-sec{background:var(--panel);border:0;border-radius:14px;overflow:hidden}
 .fin-sec-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .fin-sec-head h2{margin:0;font-size:14px;font-weight:700}
 .fin-sec-head .dot{width:4px;height:18px;border-radius:3px}
