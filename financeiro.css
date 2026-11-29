@@ -51,7 +51,7 @@
 .tip .v{float:right;margin-left:16px;font-variant-numeric:tabular-nums;font-weight:600}
 
 /* Receitas: barra do mês e tabelas */
-.fin-sec{background:var(--colbg);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.fin-sec{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .fin-sec-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .fin-sec-head h2{margin:0;font-size:14px;font-weight:700}
 .fin-sec-head .dot{width:4px;height:18px;border-radius:3px}
@@ -69,7 +69,7 @@
 .tbl .name{font-weight:700;color:var(--white)}
 .tbl .sub-txt{display:block;font-size:11px;font-weight:500;color:var(--muted);margin-top:2px}
 .tbl .num{white-space:nowrap}
-.tbl tr.card-row td{background:#15161a}
+.tbl tr.card-row td{background:#1c1d21}
 .tbl tr.card-row .name::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--c-semana);margin-right:8px}
 .tbl tr.item-row td{color:var(--muted);border-top-color:#202126}
 .tbl tr.item-row td:first-child{padding-left:42px}
