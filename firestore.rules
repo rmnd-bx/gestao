@@ -24,5 +24,11 @@ service cloud.firestore {
         && request.resource.data.dataEntrada is string && request.resource.data.dataEntrada.size() <= 10
         && request.resource.data.enviadoEm == request.time;
     }
+
+    // Página do cliente (projeto.html): quem tem o link lê só aquele projeto.
+    // Não dá para listar os outros nem gravar nada.
+    match /projetosPublic/{token} {
+      allow get: if token.size() >= 16;
+    }
   }
 }

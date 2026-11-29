@@ -1,0 +1,538 @@
+/* Módulo Projetos: cards dos projetos ativos, página do projeto (etapas, cronograma e links)
+   e a página do cliente (projeto.html), que usa o mesmo desenho em modo só leitura. */
+(function(){
+'use strict';
+
+/* ---------- utilidades (também usadas por projeto.html, sem window.APP) ---------- */
+function h(tag,attrs,...kids){
+  const el=document.createElement(tag);
+  if(attrs) for(const k in attrs){
+    const v=attrs[k];
+    if(v==null||v===false) continue;
+    if(k==='class') el.className=v;
+    else if(k==='html') el.innerHTML=v; // só ícones fixos
+    else if(k.startsWith('on')) el.addEventListener(k.slice(2),v);
+    else el.setAttribute(k,v===true?'':v);
+  }
+  for(const c of kids.flat()){ if(c==null||c===false) continue; el.append(c.nodeType?c:document.createTextNode(String(c))); }
+  return el;
+}
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const todayStr=()=>ymd(new Date());
+const fmtDate=s=>{ if(!s) return '—'; const [y,m,d]=s.split('-'); return d+'/'+m+'/'+y; };
+const fmtShort=s=>s?s.slice(8,10)+'/'+s.slice(5,7):'?';
+const MON3=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const parseD=s=>{ const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); };
+function addDays(s,n){ const d=parseD(s); d.setDate(d.getDate()+n); return ymd(d); }
+const diffDays=(a,b)=>Math.round((parseD(b)-parseD(a))/864e5);
+function safeUrl(u){
+  u=String(u||'').trim(); if(!u) return '';
+  if(!/^https?:\/\//i.test(u)){ if(/^[\w-]+(\.[\w-]+)+([/?#].*)?$/i.test(u)) u='https://'+u; else return ''; }
+  try{ const x=new URL(u); return x.protocol==='https:'||x.protocol==='http:'?x.href:''; }catch(e){ return ''; }
+}
+const hostOf=u=>{ try{ const x=new URL(u); return (x.hostname.replace(/^www\./,'')+x.pathname).replace(/\/$/,''); }catch(e){ return ''; } };
+function phoneDigits(p){ let d=String(p||'').replace(/\D/g,''); if(d.length===10||d.length===11) d='55'+d; return d; }
+function instaUrl(v){ v=String(v||'').trim(); if(!v) return ''; if(/^@?[\w.]+$/.test(v)) return 'https://instagram.com/'+v.replace(/^@/,''); return safeUrl(v); }
+
+const EMAILS=[['contato@rmnd.com.br','Contato geral'],['vick@rmnd.com.br','Vick'],['dan@rmnd.com.br','Danilo']];
+const DEFAULT_CFG={whatsapp:'',site:'https://rmnd.com.br',biblioteca:'',insta:'',playlist:''};
+const STATE_L={done:'Concluída',now:'Em andamento',late:'Atrasada',next:'A fazer'};
+function stageState(s,today){ if(s.done) return 'done'; if(s.fim&&s.fim<today) return 'late'; if(s.ini&&s.ini<=today) return 'now'; return 'next'; }
+const progressOf=p=>{ const e=p.etapas||[]; return e.length?e.filter(x=>x.done).length/e.length:0; };
+function waLink(cfg,p){
+  const d=phoneDigits(cfg.whatsapp); if(!d) return '';
+  return 'https://wa.me/'+d+'?text='+encodeURIComponent('Olá, Remind! Tudo bem? Quero falar sobre o projeto '+(p.nome||'')+'.');
+}
+
+const SV=p=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
+const IC={
+  board:SV('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h4v4H7zM14 8h3M14 12h3M7 16h10"/>'),
+  wa:SV('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),
+  mail:SV('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'),
+  file:SV('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'),
+  sign:SV('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8 17c1.5-2 2.5-2 3 0s1.5 1 2.5-.5"/>'),
+  group:SV('<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 5a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6"/>'),
+  globe:SV('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
+  book:SV('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>'),
+  insta:SV('<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/>'),
+  music:SV('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'),
+  out:SV('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
+  cal:SV('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>'),
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
+  chev:SV('<path d="M9 6l6 6-6 6"/>'),
+  x:SV('<path d="M6 6l12 12M18 6L6 18"/>'),
+  plus:SV('<path d="M12 5v14M5 12h14"/>'),
+  up:SV('<path d="M6 15l6-6 6 6"/>'),
+  link:SV('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>')
+};
+
+/* ---------- peças visuais ---------- */
+function ring(ratio,sm){
+  const r=sm?26:50, sw=sm?7:11, S=(r+sw)*2, c=S/2, C=2*Math.PI*r;
+  const col=ratio>=1?'var(--ok)':'var(--c-backlog)';
+  const arc=ratio>0?'<circle cx="'+c+'" cy="'+c+'" r="'+r+'" fill="none" stroke="'+col+'" stroke-width="'+sw+'" stroke-linecap="round" stroke-dasharray="'+(C*Math.min(1,ratio)).toFixed(2)+' '+C.toFixed(2)+'" transform="rotate(-90 '+c+' '+c+')"/>':'';
+  return h('div',{class:'pj-ring'+(sm?' sm':''),role:'img','aria-label':Math.round(ratio*100)+'% concluído',
+    html:'<svg viewBox="0 0 '+S+' '+S+'" aria-hidden="true"><circle cx="'+c+'" cy="'+c+'" r="'+r+'" fill="none" stroke="var(--card-2)" stroke-width="'+sw+'"/>'+arc+'</svg>'},
+    h('span',{class:'pj-ring-v'},Math.round(ratio*100)+'%'));
+}
+const fact=(l,v)=>h('div',{class:'pj-fact'},h('span',null,l),h('strong',null,v));
+function section(title,btn,body,cls){
+  return h('section',{class:'pj-box'+(cls?' '+cls:'')},h('div',{class:'pj-box-head'},h('h3',null,title),btn||null),body);
+}
+function linkRow(icon,label,url,sub,onMissing){
+  if(!url) return onMissing?h('button',{type:'button',class:'pj-link missing',onclick:onMissing},
+    h('span',{class:'ic',html:icon}),h('span',{class:'pj-link-t'},h('strong',null,label),h('small',null,'Adicionar link')),h('span',{class:'go',html:IC.plus})):null;
+  const mail=url.startsWith('mailto:');
+  return h('a',{class:'pj-link',href:url,target:mail?null:'_blank',rel:'noopener noreferrer'},
+    h('span',{class:'ic',html:icon}),h('span',{class:'pj-link-t'},h('strong',null,label),h('small',null,sub||hostOf(url))),
+    h('span',{class:'go',html:IC.out}));
+}
+function linkBox(title,btn,rows,ed){
+  const r=rows.filter(Boolean);
+  if(!r.length&&!ed) return null;
+  return section(title,btn,h('div',{class:'pj-links'},r));
+}
+
+function timeline(p){
+  const st=p.etapas||[], today=todayStr();
+  const dated=st.filter(s=>s.ini&&s.fim);
+  const a=[p.inicio,...dated.map(s=>s.ini)].filter(Boolean).sort()[0];
+  const b=[p.fim,...dated.map(s=>s.fim)].filter(Boolean).sort().pop();
+  if(!st.length) return h('p',{class:'pj-muted'},'O cronograma aparece quando as etapas forem cadastradas.');
+  if(!dated.length||!a||!b||b<a) return h('p',{class:'pj-muted'},'Defina as datas das etapas para ver o cronograma.');
+  const D=diffDays(a,b)+1;
+  const pos=s=>Math.max(0,Math.min(100,diffDays(a,s)/D*100));
+  const ticks=[];
+  if(D>70){
+    const d0=parseD(a); let d=new Date(d0.getFullYear(),d0.getMonth()+1,1);
+    if(d0.getDate()===1) d=d0;
+    for(;ymd(d)<=b;d=new Date(d.getFullYear(),d.getMonth()+1,1)) ticks.push([pos(ymd(d)),MON3[d.getMonth()]+(d.getMonth()===0?' '+String(d.getFullYear()).slice(2):'')]);
+  }else{
+    const step=D>35?14:7;
+    for(let s=a;s<=b;s=addDays(s,step)) ticks.push([pos(s),fmtShort(s)]);
+  }
+  const at=f=>'left:calc(var(--lab) + (100% - var(--lab)) * '+(f/100).toFixed(4)+')';
+  const showToday=today>=a&&today<=b;
+  const body=h('div',{class:'tl-body'},
+    ticks.map(([f])=>h('span',{class:'tl-line',style:at(f)})),
+    st.map(s=>{
+      const state=stageState(s,today);
+      const bar=s.ini&&s.fim
+        ? h('span',{class:'tl-bar '+state,style:'left:'+pos(s.ini).toFixed(3)+'%;width:'+((diffDays(s.ini,s.fim)+1)/D*100).toFixed(3)+'%',
+            title:s.nome+' · '+fmtDate(s.ini)+' a '+fmtDate(s.fim)+' · '+STATE_L[state]})
+        : h('span',{class:'tl-nodate'},'sem data');
+      return h('div',{class:'tl-row'},h('span',{class:'tl-lab',title:s.nome},s.nome),h('div',{class:'tl-track'},bar));
+    }),
+    showToday?h('span',{class:'tl-today',style:at(pos(today)+.5/D*100)}):null);
+  return h('div',{class:'tl'},
+    h('div',{class:'tl-head'},h('span'),h('div',{class:'tl-ticks'},
+      ticks.filter(([f])=>!showToday||Math.abs(f-pos(today))>6).map(([f,l])=>h('span',{class:'tl-tick',style:'left:'+f.toFixed(3)+'%'},l)),
+      showToday?h('span',{class:'tl-tick today',style:'left:'+(pos(today)+.5/D*100).toFixed(3)+'%'},'Hoje'):null)),
+    body,
+    h('div',{class:'legend tl-legend'},['done','now','late','next'].map(k=>h('span',null,h('i',{class:'tl-k '+k}),STATE_L[k]))));
+}
+
+/* Página completa do projeto. opt.editable liga os botões de edição (uso interno). */
+function page(p,cfg,opt){
+  opt=opt||{}; cfg={...DEFAULT_CFG,...(cfg||{})};
+  const ed=!!opt.editable, L=p.links||{}, st=p.etapas||[], today=todayStr();
+  const btn=(label,fn)=>ed?h('button',{type:'button',class:'btn-mini',onclick:fn},label):null;
+  const miss=fn=>ed?fn:null;
+  const done=st.filter(s=>s.done).length;
+  const cur=st.find(s=>!s.done);
+
+  const hero=h('section',{class:'pj-hero'},
+    h('div',{class:'pj-hero-main'},
+      h('span',{class:'pj-label'},p.cliente||'Cliente'),
+      h('h2',null,p.nome||'Projeto'),
+      h('div',{class:'pj-facts'},
+        fact('Início',fmtDate(p.inicio)),
+        fact('Final estimado',fmtDate(p.fim)),
+        fact('Etapas',done+' de '+st.length),
+        st.length?fact('Etapa atual',cur?cur.nome:'Projeto concluído'):null)),
+    h('div',{class:'pj-hero-ring'},ring(progressOf(p)),h('span',{class:'pj-label'},'Progresso')));
+
+  const steps=st.length
+    ? h('ul',{class:'pj-steps'},st.map(s=>{
+        const state=stageState(s,today);
+        const box=ed
+          ? h('input',{type:'checkbox',checked:s.done?'checked':null,'aria-label':'Concluir etapa '+s.nome,onchange:()=>opt.onToggle(s.id)})
+          : h('span',{class:'pj-tick'+(s.done?' on':''),html:s.done?IC.check:''});
+        return h('li',null,h(ed?'label':'div',{class:'pj-step '+state},box,
+          h('span',{class:'pj-step-t'},h('span',{class:'nm'},s.nome),h('small',null,s.ini||s.fim?fmtShort(s.ini)+' a '+fmtShort(s.fim):'Sem data')),
+          state==='late'||state==='now'?h('span',{class:'pj-tag '+state},STATE_L[state]):null));
+      }))
+    : h('p',{class:'pj-muted'},ed?'Nenhuma etapa ainda. Em "Editar etapas" você cola a lista da proposta.':'As etapas do projeto aparecem aqui em breve.');
+
+  const stages=h('div',{class:'pj-grid stages grow'},
+    section('Etapas do projeto',btn('Editar etapas',opt.onEditStages),steps),
+    section('Cronograma',null,timeline(p),'tl-box'));
+
+  const editInfo=miss(opt.onEditInfo), editRemind=miss(opt.onEditRemind);
+  const links=h('div',{class:'pj-grid links'},
+    linkBox('Links úteis',btn('Editar',opt.onEditInfo),[
+      linkRow(IC.board,'Mesa digital do projeto (Miro)',safeUrl(L.miro),'',editInfo),
+      linkRow(IC.wa,'WhatsApp da Remind',waLink(cfg,p),cfg.whatsapp?'Mandar mensagem':'',editRemind),
+      ...EMAILS.map(([e,l])=>linkRow(IC.mail,l,'mailto:'+e,e))
+    ],ed),
+    linkBox('Links administrativos',btn('Editar',opt.onEditInfo),[
+      linkRow(IC.file,'Proposta',safeUrl(L.proposta),'',editInfo),
+      linkRow(IC.sign,'Contrato',safeUrl(L.contrato),'',editInfo),
+      linkRow(IC.group,'Grupo do projeto no WhatsApp',safeUrl(L.grupo),'Entrar no grupo',editInfo)
+    ],ed),
+    linkBox('Mais sobre a REMIND',btn('Editar',opt.onEditRemind),[
+      linkRow(IC.globe,'Site',safeUrl(cfg.site),'',editRemind),
+      linkRow(IC.book,'Biblioteca REMIND',safeUrl(cfg.biblioteca),'',editRemind),
+      linkRow(IC.insta,'Instagram da REMIND',instaUrl(cfg.insta),'',editRemind),
+      linkRow(IC.music,'Playlist da REMIND',safeUrl(cfg.playlist),'Spotify',editRemind)
+    ],ed));
+
+  return h('div',{class:'pj-page fill'},hero,stages,links);
+}
+
+window.PROJ_VIEW={page};
+
+/* =================== módulo interno (só no sistema) =================== */
+const A=window.APP; if(!A) return;
+const {toast,newId}=A;
+const LKEY='remind-projetos';
+let pdb=null, loaded=false, fromServer=false;
+let P={};                       // id -> projeto
+let cfg={...DEFAULT_CFG};
+let clientes={};
+let route='';                   // '' = lista; senão id do projeto
+let M=null;                     // modal: {type,id,draft}
+let writing=Promise.resolve();
+const nowIso=()=>new Date().toISOString();
+
+function token(){ const a=new Uint8Array(18); crypto.getRandomValues(a); const c='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; return Array.from(a,x=>c[x%c.length]).join(''); }
+function saveLocal(){ try{ localStorage.setItem(LKEY,JSON.stringify({P,cfg})); }catch(e){} }
+// O que vai para a página do cliente: só o necessário para ela.
+function mirrorOf(p){
+  return {cliente:p.cliente||'',nome:p.nome||'',inicio:p.inicio||'',fim:p.fim||'',
+    etapas:(p.etapas||[]).map(s=>({id:s.id,nome:s.nome||'',ini:s.ini||'',fim:s.fim||'',done:!!s.done})),
+    links:{miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''},
+    remind:{...DEFAULT_CFG,...cfg},atualizadoEm:nowIso()};
+}
+function put(id,data){
+  data={...data,updatedAt:nowIso()}; P[id]=data; render();
+  if(!pdb){ saveLocal(); return writing; }
+  writing=writing.then(()=>{
+    const b=pdb.batch();
+    b.set(pdb.collection('projetos').doc(id),data);
+    if(data.publicToken) b.set(pdb.collection('projetosPublic').doc(data.publicToken),mirrorOf(data));
+    return b.commit();
+  }).catch(()=>toast('Não foi possível salvar. Tente de novo.'));
+  return writing;
+}
+function del(id){
+  const p=P[id]; delete P[id]; render();
+  if(!pdb){ saveLocal(); return; }
+  writing=writing.then(()=>{
+    const b=pdb.batch(); b.delete(pdb.collection('projetos').doc(id));
+    if(p&&p.publicToken) b.delete(pdb.collection('projetosPublic').doc(p.publicToken));
+    return b.commit();
+  }).catch(()=>toast('Não foi possível excluir.'));
+}
+function putCfg(next){
+  cfg={...DEFAULT_CFG,...next}; render();
+  if(!pdb){ saveLocal(); return; }
+  writing=writing.then(()=>{
+    const b=pdb.batch(); b.set(pdb.doc('meta/projetos'),cfg);
+    Object.values(P).forEach(p=>{ if(p.publicToken) b.set(pdb.collection('projetosPublic').doc(p.publicToken),mirrorOf(p)); });
+    return b.commit();
+  }).catch(()=>toast('Não foi possível salvar os links.'));
+}
+
+/* Lê a lista de etapas colada da proposta. Aceita duração na linha ("Imersão — 2 semanas"). */
+function parseStages(txt,inicio,fim){
+  const lines=String(txt||'').split(/\r?\n/)
+    .map(l=>l.replace(/^\s*(?:[-–—•*·▪●◦]+|\d+\s*[.)º°:-]|etapa\s+\d+\s*[:.-])\s*/i,'').trim())
+    .filter(l=>l.length>1);
+  const items=lines.map(l=>{
+    const m=l.match(/(\d+(?:[.,]\d+)?)\s*(dias?\s+[úu]teis|dias?|semanas?|sem\b\.?|meses|m[eê]s)/i);
+    if(!m) return {nome:l,days:null};
+    const n=parseFloat(m[1].replace(',','.')), u=m[2].toLowerCase();
+    const days=Math.max(1,Math.round(/^sem/.test(u)?n*7:/^m/.test(u)?n*30:/[úu]teis/.test(u)?n*7/5:n));
+    const nome=(l.slice(0,m.index)+l.slice(m.index+m[0].length)).replace(/\(\s*\)|\[\s*\]/g,'').replace(/^[\s:–—|,·-]+|[\s:–—|,·(-]+$/g,'').trim();
+    return {nome:nome||l,days};
+  });
+  const start=inicio||todayStr();
+  const anyDays=items.some(x=>x.days);
+  let cursor=start;
+  return items.map((x,i)=>{
+    let ini,end;
+    if(anyDays){ ini=cursor; end=addDays(cursor,(x.days||7)-1); cursor=addDays(end,1); }
+    else if(fim&&fim>start){
+      const tot=diffDays(start,fim)+1, per=tot/items.length;
+      ini=addDays(start,Math.round(i*per)); end=addDays(start,Math.max(Math.round(i*per),Math.round((i+1)*per)-1));
+    }else{ ini=addDays(start,i*7); end=addDays(ini,6); }
+    return {id:'e'+newId().slice(1),nome:x.nome,ini,fim:end,done:false};
+  });
+}
+
+/* ---------- telas ---------- */
+const sortStart=(a,b)=>(b[1].inicio||'')<(a[1].inicio||'')?-1:(b[1].inicio||'')>(a[1].inicio||'')?1:0;
+function card(id,p){
+  const st=p.etapas||[], done=st.filter(s=>s.done).length, today=todayStr();
+  const cur=st.find(s=>!s.done);
+  const late=st.some(s=>stageState(s,today)==='late');
+  return h('button',{type:'button',class:'pj-card',onclick:()=>{ location.hash='#projetos/'+id; }},
+    h('div',null,h('span',{class:'pj-label'},p.cliente||'Sem cliente'),h('strong',{class:'pj-card-name'},p.nome||'Sem nome')),
+    h('div',{class:'pj-card-mid'},ring(progressOf(p),true),
+      h('div',{class:'pj-card-info'},h('span',null,done+' de '+st.length+' etapas'),
+        h('small',null,!st.length?'Sem etapas cadastradas':cur?'Agora: '+cur.nome:'Todas concluídas'))),
+    h('div',{class:'pj-card-foot'},h('span',{html:IC.cal,style:'display:flex'}),'Início '+fmtDate(p.inicio),
+      late?h('span',{class:'pj-tag late'},'Etapa atrasada'):null));
+}
+function viewList(){
+  const all=Object.entries(P).sort(sortStart);
+  const act=all.filter(([,p])=>p.status!=='inativo'), ina=all.filter(([,p])=>p.status==='inativo');
+  const wrap=h('div',{class:'pj-list fill'});
+  wrap.append(act.length?h('div',{class:'pj-cards'},act.map(([id,p])=>card(id,p)))
+    :h('div',{class:'ed-empty'},'Nenhum projeto ativo. Crie o primeiro em "Novo projeto".'));
+  if(ina.length){
+    let open=false; try{ open=localStorage.getItem('remind-pj-inativos')==='1'; }catch(e){}
+    const d=h('details',{class:'pj-inactive',open:open?'open':null},
+      h('summary',null,h('span',{class:'chev',html:IC.chev}),'Inativos',h('span',{class:'n'},ina.length)),
+      h('div',{class:'pj-irow head'},h('span',null,'Cliente'),h('span',null,'Projeto'),h('span',null,'Progresso'),h('span',null,'Início'),h('span',null,'Final')),
+      ina.map(([id,p])=>h('button',{type:'button',class:'pj-irow',onclick:()=>{ location.hash='#projetos/'+id; }},
+        h('span',{class:'c'},p.cliente||'—'),h('span',{class:'nm'},p.nome||'Sem nome'),
+        h('span',null,Math.round(progressOf(p)*100)+'%'),h('span',null,fmtDate(p.inicio)),h('span',null,fmtDate(p.fim)))));
+    d.addEventListener('toggle',()=>{ try{ localStorage.setItem('remind-pj-inativos',d.open?'1':'0'); }catch(e){} });
+    wrap.append(d);
+  }
+  return wrap;
+}
+
+function render(){
+  const nc=document.getElementById('nav-count-pj');
+  if(nc){ const n=Object.values(P).filter(p=>p.status!=='inativo').length; nc.textContent=n||''; }
+  if(!loaded) return;
+  const root=document.getElementById('pj-root'), act=document.getElementById('pj-actions'), back=document.getElementById('pj-back');
+  const B=(label,cls,fn,icon)=>h('button',{type:'button',class:'btn '+(cls||''),onclick:fn},icon?h('span',{html:icon,'aria-hidden':'true',style:'display:flex'}):null,label);
+  const keep=root.scrollTop;
+  if(route){
+    const p=P[route];
+    if(!p){
+      if(fromServer||!pdb){ toast('Projeto não encontrado'); location.hash='#projetos'; }
+      return;
+    }
+    back.hidden=false;
+    act.replaceChildren(
+      B('Página do cliente','',shareClient,IC.link),
+      B(p.status==='inativo'?'Reativar':'Marcar inativo','',toggleActive),
+      B('Editar projeto','btn-primary',()=>openM('info',route)));
+    root.replaceChildren(page(p,cfg,{editable:true,
+      onToggle:toggleStage,onEditStages:()=>openM('etapas',route),onEditInfo:()=>openM('info',route),onEditRemind:()=>openM('remind')}));
+    if(p.status==='inativo') root.firstChild.prepend(h('div',{class:'banner travado'},h('strong',null,'Projeto inativo'),h('p',null,'Ele fica na lista de inativos. Use "Reativar" para voltar aos ativos.')));
+  }else{
+    back.hidden=true;
+    act.replaceChildren(B('Links da Remind','',()=>openM('remind')),B('Novo projeto','btn-primary',()=>openM('info','new'),A.ICON.plus));
+    root.replaceChildren(viewList());
+  }
+  root.scrollTop=keep;
+}
+
+/* ---------- ações ---------- */
+function toggleStage(sid){
+  const p=P[route]; if(!p) return;
+  const etapas=(p.etapas||[]).map(s=>s.id===sid?{...s,done:!s.done,doneAt:s.done?null:nowIso()}:s);
+  put(route,{...p,etapas});
+}
+function toggleActive(){
+  const p=P[route]; if(!p) return;
+  const ina=p.status==='inativo';
+  put(route,{...p,status:ina?'ativo':'inativo'});
+  toast(ina?'Projeto reativado':'Projeto marcado como inativo');
+}
+function clientLink(t){ return new URL('projeto.html?p='+encodeURIComponent(t),location.href.split('#')[0]).href; }
+function shareClient(){
+  const p=P[route]; if(!p) return;
+  if(!pdb){ toast('A página do cliente só funciona com o sistema online'); return; }
+  let t=p.publicToken;
+  if(!t){ t=token(); put(route,{...p,publicToken:t}); }
+  const url=clientLink(t);
+  const done=()=>toast('Link da página do cliente copiado');
+  (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(done,()=>{ prompt('Copie o link da página do cliente:',url); });
+}
+
+/* ---------- modais ---------- */
+function openM(type,id){
+  if(type==='info'){
+    const p=id==='new'?null:P[id];
+    M={type,id,draft:p?{nome:p.nome||'',cliente:p.cliente||'',inicio:p.inicio||'',fim:p.fim||'',status:p.status||'ativo',
+        miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''}
+      :{nome:'',cliente:'',inicio:todayStr(),fim:'',status:'ativo',miro:'',proposta:'',contrato:'',grupo:'',etapasTxt:''}};
+  }else if(type==='etapas'){
+    M={type,id,draft:{rows:(P[id].etapas||[]).map(s=>({...s})),paste:'',pasteOpen:!(P[id].etapas||[]).length}};
+  }else{
+    M={type:'remind',draft:{...DEFAULT_CFG,...cfg}};
+  }
+  renderM(true);
+}
+function closeM(){ M=null; document.getElementById('modal-root').replaceChildren(); }
+function inp(obj,key,attrs){
+  const el=h('input',{class:'input',id:'pm-'+key,value:obj[key]==null?'':obj[key],...(attrs||{})});
+  el.addEventListener('input',()=>{ obj[key]=el.value; });
+  return el;
+}
+const F=(label,key,el,cls)=>h('div',{class:'field'+(cls?' '+cls:'')},h('label',{for:'pm-'+key},label),el);
+function renderM(fresh){
+  if(!M) return;
+  const d=M.draft; let title, body, foot;
+  if(M.type==='info'){
+    const isNew=M.id==='new';
+    title=h('input',{class:'m-title',id:'pm-nome',value:d.nome,placeholder:'Nome do projeto','aria-label':'Nome do projeto'});
+    title.addEventListener('input',()=>{ d.nome=title.value; });
+    const names=[...new Set(Object.values(clientes).map(c=>c.nome||c.razao).filter(Boolean))].sort();
+    body=h('div',{class:'m-body'},
+      h('div',{class:'fields two'},
+        F('Cliente','cliente',inp(d,'cliente',{list:'pm-cl',placeholder:'Nome do cliente',autocomplete:'off'})),
+        isNew?F('Link da proposta','proposta',inp(d,'proposta',{type:'url',placeholder:'https://…'}))
+          :F('Situação','status',(()=>{ const s=h('select',{class:'input',id:'pm-status'},
+              h('option',{value:'ativo',selected:d.status!=='inativo'?'selected':null},'Ativo'),
+              h('option',{value:'inativo',selected:d.status==='inativo'?'selected':null},'Inativo'));
+              s.addEventListener('change',()=>{ d.status=s.value; }); return s; })())),
+      h('datalist',{id:'pm-cl'},names.map(n=>h('option',{value:n}))),
+      h('div',{class:'fields two'},
+        F('Data de início','inicio',inp(d,'inicio',{type:'date'})),
+        F('Data final estimada','fim',inp(d,'fim',{type:'date'}))),
+      isNew?h('div',{class:'field'},h('label',{for:'pm-etapasTxt'},'Etapas da proposta'),
+        (()=>{ const t=h('textarea',{class:'input',id:'pm-etapasTxt',rows:'7',placeholder:'Cole aqui as etapas da proposta, uma por linha.\nEx.:\nImersão e diagnóstico — 2 semanas\nEstratégia de marca — 3 semanas\nIdentidade visual — 4 semanas'},d.etapasTxt);
+          t.addEventListener('input',()=>{ d.etapasTxt=t.value; }); return t; })(),
+        h('p',{class:'m-note'},'Se a linha tiver a duração (dias, semanas ou meses), o cronograma é montado em sequência a partir da data de início. Sem duração, as etapas são divididas igualmente até a data final.'))
+        :F('Link da proposta','proposta',inp(d,'proposta',{type:'url',placeholder:'https://…'})),
+      h('div',{class:'fields two'},
+        F('Mesa digital (Miro)','miro',inp(d,'miro',{type:'url',placeholder:'https://miro.com/…'})),
+        F('Contrato','contrato',inp(d,'contrato',{type:'url',placeholder:'https://…'}))),
+      F('Grupo do WhatsApp do projeto','grupo',inp(d,'grupo',{type:'url',placeholder:'https://chat.whatsapp.com/…'})));
+    foot=h('div',{class:'m-foot'},
+      isNew?null:h('button',{type:'button',class:'link-danger',onclick:doDelete},'Excluir projeto'),
+      h('span',{class:'spacer'}),
+      h('button',{type:'button',class:'btn btn-primary',onclick:saveInfo},isNew?'Criar projeto':'Salvar'));
+  }else if(M.type==='etapas'){
+    title=h('h2',{class:'m-title as-text',id:'pm-t'},'Etapas do projeto');
+    const rows=h('div',{class:'pj-erows'},
+      d.rows.length?h('div',{class:'pj-erow head'},h('span',null,'Etapa'),h('span',null,'Início'),h('span',null,'Fim'),h('span')):null,
+      d.rows.map((s,i)=>{
+        const nm=h('input',{class:'input nm-in',value:s.nome,placeholder:'Nome da etapa','aria-label':'Nome da etapa '+(i+1)}); nm.addEventListener('input',()=>{ s.nome=nm.value; });
+        const a=h('input',{class:'input',type:'date',value:s.ini||'','aria-label':'Início da etapa '+(i+1)}); a.addEventListener('input',()=>{ s.ini=a.value; });
+        const b=h('input',{class:'input',type:'date',value:s.fim||'','aria-label':'Fim da etapa '+(i+1)}); b.addEventListener('input',()=>{ s.fim=b.value; });
+        return h('div',{class:'pj-erow'},nm,a,b,h('div',{class:'pj-erow-act'},
+          i?h('button',{type:'button',class:'icon-btn','aria-label':'Subir etapa',title:'Subir',html:IC.up,onclick:()=>{ [d.rows[i-1],d.rows[i]]=[d.rows[i],d.rows[i-1]]; renderM(); }}):h('span',{class:'icon-gap'}),
+          h('button',{type:'button',class:'icon-btn','aria-label':'Remover etapa',title:'Remover',html:IC.x,onclick:()=>{ d.rows.splice(i,1); renderM(); }})));
+      }));
+    const p=P[M.id]||{};
+    const paste=d.pasteOpen?h('div',{class:'subpanel'},
+      h('label',{class:'sec-label',for:'pm-paste'},'Colar etapas da proposta'),
+      (()=>{ const t=h('textarea',{class:'input',id:'pm-paste',rows:'6',placeholder:'Uma etapa por linha. Pode incluir a duração: "Identidade visual — 4 semanas".'},d.paste); t.addEventListener('input',()=>{ d.paste=t.value; }); return t; })(),
+      h('div',{class:'row'},
+        d.rows.length?h('button',{type:'button',class:'btn',onclick:()=>{ addParsed(p,false); }},'Adicionar ao fim'):null,
+        h('button',{type:'button',class:'btn btn-primary',onclick:()=>{ addParsed(p,true); }},d.rows.length?'Substituir etapas':'Montar etapas'))):null;
+    body=h('div',{class:'m-body'},rows,
+      h('div',{class:'ed-actions'},
+        h('button',{type:'button',class:'btn',onclick:()=>{ const last=d.rows[d.rows.length-1]; const ini=last&&last.fim?addDays(last.fim,1):(p.inicio||todayStr()); d.rows.push({id:'e'+newId().slice(1),nome:'',ini,fim:addDays(ini,6),done:false}); renderM(); const ins=document.querySelectorAll('.pj-erow .nm-in'); if(ins.length) ins[ins.length-1].focus(); }},h('span',{html:IC.plus,style:'display:flex'}),'Adicionar etapa'),
+        d.pasteOpen?null:h('button',{type:'button',class:'btn',onclick:()=>{ d.pasteOpen=true; renderM(); document.getElementById('pm-paste')?.focus(); }},'Colar da proposta'),
+        p.links?.proposta?h('a',{class:'btn-mini',href:safeUrl(p.links.proposta),target:'_blank',rel:'noopener noreferrer'},'Abrir proposta'):null),
+      paste);
+    foot=h('div',{class:'m-foot'},h('span',{class:'spacer'}),h('button',{type:'button',class:'btn btn-primary',onclick:saveStages},'Salvar etapas'));
+  }else{
+    title=h('h2',{class:'m-title as-text',id:'pm-t'},'Links da Remind');
+    body=h('div',{class:'m-body'},
+      h('p',{class:'m-note'},'Estes links aparecem em todos os projetos, inclusive na página do cliente.'),
+      h('div',{class:'fields two'},
+        F('WhatsApp da Remind (número)','whatsapp',inp(d,'whatsapp',{type:'tel',placeholder:'(11) 99999-9999'})),
+        F('Site','site',inp(d,'site',{type:'url',placeholder:'https://rmnd.com.br'}))),
+      h('div',{class:'fields two'},
+        F('Biblioteca REMIND','biblioteca',inp(d,'biblioteca',{type:'url',placeholder:'https://…'})),
+        F('Instagram','insta',inp(d,'insta',{placeholder:'@remind ou https://instagram.com/…'}))),
+      F('Playlist no Spotify','playlist',inp(d,'playlist',{type:'url',placeholder:'https://open.spotify.com/playlist/…'})),
+      h('p',{class:'m-note'},'E-mails de contato fixos: '+EMAILS.map(e=>e[0]).join(', ')+'.'));
+    foot=h('div',{class:'m-foot'},h('span',{class:'spacer'}),h('button',{type:'button',class:'btn btn-primary',onclick:saveRemind},'Salvar'));
+  }
+  const modal=h('div',{class:'modal',role:'dialog','aria-modal':'true','aria-labelledby':M.type==='info'?'pm-nome':'pm-t'},
+    h('div',{class:'m-head'},title,h('button',{type:'button',class:'icon-btn','aria-label':'Fechar',html:A.ICON.x,onclick:closeM})),
+    body,foot);
+  const ov=h('div',{class:'overlay',onclick:e=>{ if(e.target===ov) closeM(); }},modal);
+  document.getElementById('modal-root').replaceChildren(ov);
+  if(fresh&&M.type==='info'&&M.id==='new') title.focus();
+}
+function addParsed(p,replace){
+  const d=M.draft;
+  if(!d.paste.trim()){ toast('Cole as etapas primeiro'); return; }
+  let start=p.inicio, end=p.fim;
+  if(!replace&&d.rows.length){ const last=d.rows[d.rows.length-1]; start=last.fim?addDays(last.fim,1):start; end=''; }
+  const items=parseStages(d.paste,start,end);
+  if(!items.length){ toast('Nenhuma etapa encontrada'); return; }
+  if(replace&&d.rows.some(r=>r.done)&&!confirm('Substituir também as etapas já concluídas?')) return;
+  d.rows=replace?items:[...d.rows,...items];
+  d.paste=''; d.pasteOpen=false; renderM();
+  toast(items.length+(items.length===1?' etapa montada':' etapas montadas'));
+}
+function linksOf(d){ return {miro:d.miro.trim(),proposta:d.proposta.trim(),contrato:d.contrato.trim(),grupo:d.grupo.trim()}; }
+function clientIdOf(name){ const n=name.trim().toLowerCase(); const e=Object.entries(clientes).find(([,c])=>(c.nome||'').trim().toLowerCase()===n||(c.razao||'').trim().toLowerCase()===n); return e?e[0]:''; }
+function saveInfo(){
+  const d=M.draft;
+  if(!d.nome.trim()){ document.getElementById('pm-nome').focus(); toast('Dê um nome para o projeto'); return; }
+  if(d.inicio&&d.fim&&d.fim<d.inicio){ document.getElementById('pm-fim').focus(); toast('A data final está antes do início'); return; }
+  const base={nome:d.nome.trim(),cliente:d.cliente.trim(),clienteId:clientIdOf(d.cliente),inicio:d.inicio,fim:d.fim,links:linksOf(d)};
+  if(M.id==='new'){
+    const etapas=parseStages(d.etapasTxt,d.inicio,d.fim);
+    if(!base.fim&&etapas.length) base.fim=etapas[etapas.length-1].fim;
+    const id='p'+newId().slice(1);
+    put(id,{...base,status:'ativo',etapas,createdAt:nowIso()});
+    closeM(); toast('Projeto criado'); location.hash='#projetos/'+id;
+  }else{
+    put(M.id,{...P[M.id],...base,status:d.status});
+    closeM(); toast('Projeto salvo');
+  }
+}
+function saveStages(){
+  const p=P[M.id]; if(!p){ closeM(); return; }
+  const rows=M.draft.rows.map(s=>({...s,nome:(s.nome||'').trim()})).filter(s=>s.nome);
+  if(rows.some(s=>s.ini&&s.fim&&s.fim<s.ini)){ toast('Alguma etapa termina antes de começar'); return; }
+  const next={...p,etapas:rows.map(s=>({id:s.id,nome:s.nome,ini:s.ini||'',fim:s.fim||'',done:!!s.done,doneAt:s.doneAt||null}))};
+  if(!next.fim){ const last=rows.map(s=>s.fim).filter(Boolean).sort().pop(); if(last) next.fim=last; }
+  put(M.id,next); closeM(); toast('Etapas salvas');
+}
+function saveRemind(){
+  const d=M.draft;
+  putCfg({whatsapp:d.whatsapp.trim(),site:d.site.trim(),biblioteca:d.biblioteca.trim(),insta:d.insta.trim(),playlist:d.playlist.trim()});
+  closeM(); toast('Links da Remind salvos');
+}
+function doDelete(){
+  const p=P[M.id]; if(!p) return;
+  if(!confirm('Excluir o projeto "'+(p.nome||'Sem nome')+'"? A página do cliente também sai do ar. Isso não pode ser desfeito.')) return;
+  const id=M.id; closeM(); del(id); toast('Projeto excluído'); location.hash='#projetos';
+}
+
+/* ---------- ligação ---------- */
+document.getElementById('pj-back').addEventListener('click',()=>{ location.hash='#projetos'; });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&M) closeM(); });
+A.onLeave.push(()=>{ M=null; });
+A.onRoute.push((view,sub)=>{
+  if(view!=='projetos') return;
+  const changed=sub!==route; route=sub;
+  if(changed){ if(M) closeM(); render(); const r=document.getElementById('pj-root'); if(r) r.scrollTop=0; }
+});
+if(A.route&&A.route.view==='projetos') route=A.route.sub||'';
+
+A.whenDb.then(db=>{
+  pdb=db;
+  const note=document.getElementById('pj-note');
+  if(!db){
+    try{ const x=JSON.parse(localStorage.getItem(LKEY)||'{}'); P=x.P||{}; if(x.cfg) cfg={...DEFAULT_CFG,...x.cfg}; }catch(e){}
+    try{ clientes=(JSON.parse(localStorage.getItem('remind-financeiro')||'{}').clientes)||{}; }catch(e){}
+    loaded=true; fromServer=true; note.textContent='Salvando só neste navegador'; render(); return;
+  }
+  db.collection('projetos').onSnapshot(snap=>{
+    const next={}; snap.docs.forEach(d=>{ next[d.id]=d.data(); }); P=next;
+    if(!snap.metadata.fromCache){ fromServer=true; note.textContent=''; }
+    loaded=true; render();
+  },()=>{ note.textContent='Não foi possível carregar os projetos'; });
+  db.doc('meta/projetos').onSnapshot(s=>{ if(s.exists) cfg={...DEFAULT_CFG,...s.data()}; render(); },()=>{});
+  db.collection('clientes').onSnapshot(snap=>{ const n={}; snap.docs.forEach(d=>{ n[d.id]=d.data(); }); clientes=n; },()=>{});
+});
+})();
