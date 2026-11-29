@@ -338,7 +338,8 @@ function viewReceitas(){
   const entBody=h('tbody',null,ents.length?ents.map(([id,r,o])=>{
     const cl=S.clientes[r.clientId];
     return rowEl(null,[
-      h('span',null,h('span',{class:'name'},r.name||'Sem nome'),cl?h('span',{class:'sub-txt'},cl.nome):null),
+      h('span',{class:'name'},r.name||'Sem nome'),
+      cl?(cl.nome||cl.razao||'—'):'—',
       h('span',{class:'num'},brl(r.total)),
       o.k+1+'/'+o.n,
       h('span',{class:'num'},brl(o.val)),
@@ -348,11 +349,11 @@ function viewReceitas(){
         o.status==='atrasado'?h('button',{type:'button',class:'btn-wa',onclick:stop(()=>cobrar(r,o))},'Cobrar'):null,
         o.status!=='recebido'?okBtn('Marcar como recebido',()=>toggleRec(id,o.k)):null)
     ],()=>openM('receita',id));
-  }):h('tr',{class:'empty'},h('td',{colspan:'7'},'Nenhuma entrada neste mês.')));
+  }):h('tr',{class:'empty'},h('td',{colspan:'8'},'Nenhuma entrada neste mês.')));
   const entSec=h('section',{class:'fin-sec'},
     h('div',{class:'fin-sec-head'},h('span',{class:'dot',style:'background:var(--c-rec)'}),h('h2',null,'Entradas'),h('span',{class:'sum'},brl(t.ent))),
     h('div',{class:'tbl-wrap'},h('table',{class:'tbl'},
-      h('thead',null,h('tr',null,['Projeto','Valor total','Parcela','Valor mensal','Recebimento','Status',''].map(x=>h('th',null,x)))),entBody)));
+      h('thead',null,h('tr',null,['Projeto','Cliente','Valor total','Parcela','Valor mensal','Recebimento','Status',''].map(x=>h('th',null,x)))),entBody)));
 
   // Saídas (despesas normais + uma linha por cartão com os itens embaixo)
   const groups=[];
@@ -417,15 +418,15 @@ function cobrar(r,o){
 function viewClientes(){
   const list=Object.entries(S.clientes).sort((a,b)=>(a[1].nome||'').localeCompare(b[1].nome||'','pt-BR'));
   const body=h('tbody',null,list.length?list.map(([id,c])=>rowEl(null,[
-    h('span',null,h('span',{class:'name'},c.nome||'Sem nome'),c.razao?h('span',{class:'sub-txt'},c.razao):null),
-    c.doc||'—',c.responsavel||'—',c.telefone||'—',c.email||'—',
+    h('span',{class:'name'},c.nome||'Sem nome'),
+    c.razao||'—',c.doc||'—',c.responsavel||'—',c.telefone||'—',c.email||'—',
     c.dataEntrada?fmtDate(c.dataEntrada):'—',
     c.formAt?h('span',{class:'st recebido'},'Preenchido pelo cliente'):h('span',null,'')
-  ],()=>openM('cliente',id))):h('tr',{class:'empty'},h('td',{colspan:'7'},'Nenhum cliente ainda. Use "Cadastrar cliente" ou envie o link de cadastro.')));
+  ],()=>openM('cliente',id))):h('tr',{class:'empty'},h('td',{colspan:'8'},'Nenhum cliente ainda. Use "Cadastrar cliente" ou envie o link de cadastro.')));
   return h('section',{class:'fin-sec fill'},
     h('div',{class:'fin-sec-head'},h('span',{class:'dot',style:'background:var(--c-semana)'}),h('h2',null,'Clientes'),h('span',{class:'sum'},list.length)),
     h('div',{class:'tbl-wrap'},h('table',{class:'tbl'},
-      h('thead',null,h('tr',null,['Cliente','CPF/CNPJ','Responsável','Telefone','E-mail','Entrada',''].map(x=>h('th',null,x)))),body)));
+      h('thead',null,h('tr',null,['Cliente','Razão social','CPF/CNPJ','Responsável','Telefone','E-mail','Entrada',''].map(x=>h('th',null,x)))),body)));
 }
 function formLink(token){ return new URL('cadastro.html?t='+encodeURIComponent(token),location.href.split('#')[0]).href; }
 function copyLink(token){
