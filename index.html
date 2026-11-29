@@ -202,7 +202,13 @@ textarea#f-sub{min-height:72px}
 .nav a[aria-current="page"]{color:var(--fg);background:var(--card);border-color:var(--line)}
 
 /* Editorial */
-.ed-wrap{flex:1;min-height:0;overflow:auto;padding-bottom:24px;padding-left:28px;padding-right:max(28px,env(safe-area-inset-right,0px))}
+.ed-wrap{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;padding-bottom:26px;padding-left:28px;padding-right:max(28px,env(safe-area-inset-right,0px))}
+.ed-wrap>*{flex:none}
+/* .fill estica até a base da página (alinhada com o botão Sair); .grow é a parte que cresce dentro dele */
+.ed-wrap>.fill{flex:1 0 auto;display:flex;flex-direction:column}
+.fill>.grow{flex:1 0 auto}
+.cal.fill .cal-grid{flex:1 0 auto;grid-auto-rows:minmax(118px,1fr)}
+.cal.fill .day{min-height:0}
 .cal-bar{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}
 .cal-bar strong{font-size:16px;font-weight:700;margin-right:auto}
 .cal-bar .icon-btn{width:32px;height:32px}
@@ -769,7 +775,7 @@ function renderCal(){
     });
     cells.push(cell);
   }
-  return h('div',{class:'cal'},
+  return h('div',{class:'cal fill'},
     h('div',{class:'cal-wd'},WD.map(w=>h('div',null,w))),
     h('div',{class:'cal-grid'},cells));
 }
@@ -779,8 +785,8 @@ function renderList(){
     if(da!==dbb) return da<dbb?-1:1;
     return (a[1].createdAt||'')<(b[1].createdAt||'')?-1:1;
   });
-  if(!rows.length) return h('div',{class:'ed-empty'},'Nenhum conteúdo ainda. Crie o primeiro em "Novo conteúdo".');
-  return h('div',{class:'ed-list'},
+  if(!rows.length) return h('div',{class:'ed-empty fill'},'Nenhum conteúdo ainda. Crie o primeiro em "Novo conteúdo".');
+  return h('div',{class:'ed-list fill'},
     h('div',{class:'ed-row head'},h('span',null,'Postagem'),h('span',null,'Assunto'),h('span',{class:'r-vars'},'Variações'),h('span',{class:'r-owner'},''),h('span',null,'Status')),
     rows.map(([id,p])=>h('button',{type:'button',class:'ed-row'+(p.posted?' posted':''),onclick:()=>edOpenModal(id)},
       h('span',{class:'r-date'},fmtDate(p.date)),

@@ -197,7 +197,7 @@ function viewGeral(){
   const curM=+ym.slice(5,7);
   const evo=months.map((x,i)=>({label:x.label,a:i<curM?x.t.entGot:null,b:i<curM?x.t.saiGot:null,full:MONTHS[i]}));
   const proj=months.map((x,i)=>({label:x.label,a:x.t.ent,b:x.t.sai+x.t.impRate,full:MONTHS[i],future:i>=curM-1}));
-  const row3=h('div',{class:'fin-grid two'},
+  const row3=h('div',{class:'fin-grid two grow'},
     h('div',{class:'tile chart-tile'},
       h('div',{class:'tile-head'},h('span',{class:'tile-label'},'Evolução financeira · '+year)),
       legend([['Recebido','var(--c-rec)'],['Pago','var(--c-des)']]),
@@ -206,7 +206,7 @@ function viewGeral(){
       h('div',{class:'tile-head'},h('span',{class:'tile-label'},'Projeção de entradas e saídas · '+year)),
       legend([['Entradas previstas','var(--c-rec)',1],['Saídas previstas','var(--c-des)',1]]),
       lineChart(proj,'Entradas','Saídas')));
-  return h('div',null,row1,row2,row3);
+  return h('div',{class:'fill'},row1,row2,row3);
 }
 function legend(items){ return h('div',{class:'legend'},items.map(([l,c,line])=>h('span',null,h('i',{class:line?'line':null,style:'background:'+c}),l))); }
 
@@ -222,9 +222,26 @@ function ring(ratio){
 }
 
 /* ---------- gráficos (SVG, com dica ao passar o mouse) ---------- */
-const W=600,H=230,PL=44,PR=8,PT=10,PB=24;
+const W=600,PL=44,PR=8,PT=10,PB=24;
+let H=230;
 function niceMax(v){ if(v<=0) return 1000; const p=Math.pow(10,Math.floor(Math.log10(v))); const n=v/p; return (n<=1?1:n<=2?2:n<=5?5:10)*p; }
+// O gráfico ocupa toda a altura livre do card: redesenha quando o tamanho muda.
 function chartFrame(data,draw,la,lb){
+  const wrap=h('div',{class:'chart'});
+  const tip=h('div',{class:'tip',hidden:true});
+  let lastH=0;
+  const paint=()=>{
+    const w=wrap.clientWidth, hh=wrap.clientHeight;
+    if(!w||!hh) return;
+    const vh=Math.max(160,Math.round(hh*W/w));
+    if(vh===lastH) return; lastH=vh; H=vh;
+    paintSvg(wrap,tip,data,draw,la,lb);
+  };
+  if(window.ResizeObserver) new ResizeObserver(paint).observe(wrap);
+  H=230; paintSvg(wrap,tip,data,draw,la,lb);
+  return wrap;
+}
+function paintSvg(wrap,tip,data,draw,la,lb){
   const max=niceMax(Math.max(0,...data.flatMap(d=>[d.a||0,d.b||0])));
   const pw=W-PL-PR, ph=H-PT-PB, gw=pw/data.length;
   const y=v=>PT+ph-(v/max)*ph;
@@ -233,9 +250,8 @@ function chartFrame(data,draw,la,lb){
   data.forEach((d,i)=>{ svg+='<text class="ax" x="'+(PL+gw*i+gw/2)+'" y="'+(H-6)+'" text-anchor="middle">'+d.label+'</text>'; });
   svg+=draw({y,gw,ph,max});
   data.forEach((d,i)=>{ svg+='<rect class="hit" data-i="'+i+'" x="'+(PL+gw*i)+'" y="'+PT+'" width="'+gw+'" height="'+ph+'"/>'; });
-  const wrap=h('div',{class:'chart'});
   wrap.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+la+' e '+lb+' por mês">'+svg+'</svg>';
-  const tip=h('div',{class:'tip',hidden:true}); wrap.append(tip);
+  tip.hidden=true; wrap.append(tip);
   wrap.querySelectorAll('.hit').forEach(r=>{
     r.addEventListener('mouseenter',()=>{
       const d=data[+r.dataset.i];
@@ -250,7 +266,6 @@ function chartFrame(data,draw,la,lb){
     });
     r.addEventListener('mouseleave',()=>{ tip.hidden=true; });
   });
-  return wrap;
 }
 function barChart(data,la,lb){
   return chartFrame(data,({y,gw})=>{
@@ -341,12 +356,12 @@ function viewReceitas(){
   }
   groups.sort((a,b)=>a.date<b.date?-1:1);
   const saiBody=h('tbody',null,groups.length?groups.flatMap(g=>g.rows):h('tr',{class:'empty'},h('td',{colspan:'8'},'Nenhuma saída neste mês.')));
-  const saiSec=h('section',{class:'fin-sec'},
+  const saiSec=h('section',{class:'fin-sec grow'},
     h('div',{class:'fin-sec-head'},h('span',{class:'dot',style:'background:var(--c-des)'}),h('h2',null,'Saídas'),h('span',{class:'sum'},brl(t.sai)),
       h('span',{class:'spacer'}),h('span',{class:'m-note'},'Itens do cartão entram só pelo total da fatura.')),
     h('div',{class:'tbl-wrap'},h('table',{class:'tbl'},
       h('thead',null,h('tr',null,['Despesa','Valor mensal','Valor anual','Parcelas','Pagamento','Vencimento','Status',''].map(x=>h('th',null,x)))),saiBody)));
-  return h('div',null,monthBar(),tiles,h('div',{style:'height:12px'}),entSec,h('div',{style:'height:12px'}),saiSec);
+  return h('div',{class:'fill'},monthBar(),tiles,h('div',{style:'height:12px'}),entSec,h('div',{style:'height:12px'}),saiSec);
 }
 function desRow(id,d,o,isItem){
   const parc=d.kind==='mensal'?'Mensal':d.kind==='unica'?'Única':paidCountShown(d,o)+'/'+desTotalN(d);
@@ -393,7 +408,7 @@ function viewClientes(){
     c.dataEntrada?fmtDate(c.dataEntrada):'—',
     c.formAt?h('span',{class:'st recebido'},'Preenchido pelo cliente'):h('span',null,'')
   ],()=>openM('cliente',id))):h('tr',{class:'empty'},h('td',{colspan:'7'},'Nenhum cliente ainda. Use "Cadastrar cliente" ou envie o link de cadastro.')));
-  return h('section',{class:'fin-sec'},
+  return h('section',{class:'fin-sec fill'},
     h('div',{class:'fin-sec-head'},h('span',{class:'dot',style:'background:var(--c-semana)'}),h('h2',null,'Clientes'),h('span',{class:'sum'},list.length)),
     h('div',{class:'tbl-wrap'},h('table',{class:'tbl'},
       h('thead',null,h('tr',null,['Cliente','CPF/CNPJ','Responsável','Telefone','E-mail','Entrada',''].map(x=>h('th',null,x)))),body)));
