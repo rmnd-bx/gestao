@@ -19,10 +19,21 @@ let writing=Promise.resolve();
 
 /* ---------- utilidades ---------- */
 const r2=v=>Math.round((+v||0)*100)/100;
-const brl=v=>r2(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const brl0=v=>Math.round(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
-const pct=v=>isFinite(v)?(v*100).toFixed(1).replace('.',',')+'%':'—';
-const short=v=>{ const a=Math.abs(v); return (v<0?'-':'')+(a>=1e6?(a/1e6).toFixed(1).replace('.',',')+'mi':a>=1e3?Math.round(a/1e3)+'k':Math.round(a)); };
+// Ocultar valores: por padrão oculto; a escolha fica guardada neste navegador.
+// Nas telas os números viram "•••"; nos formulários (modais), nas mensagens e nas tarefas o valor real é usado.
+let hideNums=true; try{ hideNums=localStorage.getItem('remind-fin-hide')!=='0'; }catch(e){}
+let inModal=false;
+const masked=()=>hideNums&&!inModal;
+const MASK='•••••';
+const brlRaw=v=>r2(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const brl=v=>masked()?'R$ '+MASK:brlRaw(v);
+const brl0=v=>masked()?'R$ '+MASK:Math.round(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
+const pct=v=>!isFinite(v)?'—':masked()?'••%':(v*100).toFixed(1).replace('.',',')+'%';
+const num=(v,d)=>masked()?'•,••':v.toFixed(d).replace('.',',');
+const short=v=>{ if(masked()) return '•••'; const a=Math.abs(v); return (v<0?'-':'')+(a>=1e6?(a/1e6).toFixed(1).replace('.',',')+'mi':a>=1e3?Math.round(a/1e3)+'k':Math.round(a)); };
+const EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.5 3.4M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7c1.8 0 3.4-.5 4.8-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>';
+function toggleNums(){ hideNums=!hideNums; try{ localStorage.setItem('remind-fin-hide',hideNums?'1':'0'); }catch(e){} render(); }
 const pad=n=>String(n).padStart(2,'0');
 const ymOf=s=>s?s.slice(0,7):'';
 function ymAdd(ym,n){ const [y,m]=ym.split('-').map(Number); const d=new Date(y,m-1+n,1); return d.getFullYear()+'-'+pad(d.getMonth()+1); }
@@ -139,12 +150,15 @@ function render(){
   const act=document.getElementById('fin-actions');
   const root=document.getElementById('fin-root');
   const B=(label,cls,fn,icon)=>h('button',{type:'button',class:'btn '+(cls||''),onclick:fn},icon?h('span',{html:ICON.plus,'aria-hidden':'true',style:'display:flex'}):null,label);
-  if(tab==='geral'){ act.replaceChildren(); root.replaceChildren(viewGeral()); }
+  const eye=h('button',{type:'button',class:'icon-btn eye-btn','aria-pressed':hideNums?'false':'true',
+    'aria-label':hideNums?'Mostrar valores':'Ocultar valores',title:hideNums?'Mostrar valores':'Ocultar valores',
+    html:hideNums?EYE_OFF:EYE,onclick:toggleNums});
+  if(tab==='geral'){ act.replaceChildren(eye); root.replaceChildren(viewGeral()); }
   else if(tab==='receitas'){
-    act.replaceChildren(B('Novo cartão','',()=>openM('cartao','new')),B('Despesa','',()=>openM('despesa','new'),1),B('Receita','btn-primary',()=>openM('receita','new'),1));
+    act.replaceChildren(eye,B('Novo cartão','',()=>openM('cartao','new')),B('Despesa','',()=>openM('despesa','new'),1),B('Receita','btn-primary',()=>openM('receita','new'),1));
     root.replaceChildren(viewReceitas());
   }else{
-    act.replaceChildren(B('Copiar link de cadastro','',()=>copyLink('n'+newId().slice(1))),B('Cadastrar cliente','btn-primary',()=>openM('cliente','new'),1));
+    act.replaceChildren(eye,B('Copiar link de cadastro','',()=>copyLink('n'+newId().slice(1))),B('Cadastrar cliente','btn-primary',()=>openM('cliente','new'),1));
     root.replaceChildren(viewClientes());
   }
   if(M) renderM();
@@ -156,7 +170,7 @@ function tile(label,big,side,opts){
   return h('div',{class:'tile'+(opts.accent?' accent':'')+(opts.small?' small':'')},
     h('div',{class:'tile-head'},h('span',{class:'tile-label'},label),opts.btn||null),
     opts.extra||null,
-    h('div',{class:'tile-foot'},h('span',{class:'tile-big'+(opts.neg?' neg':'')},big),side?h('span',{class:'tile-side'},side):null),
+    h('div',{class:'tile-foot'},h('span',{class:'tile-big'+(opts.neg&&!masked()?' neg':'')},big),side?h('span',{class:'tile-side'},side):null),
     opts.bar!=null?h('div',{class:'tile-bar'},h('span',{style:'width:'+Math.max(0,Math.min(100,opts.bar))+'%'})):null);
 }
 
@@ -178,7 +192,7 @@ function viewGeral(){
       h('div',{class:'health-txt'},
         state?h('span',{class:'health-state '+state[0]},state[1]):h('span',{class:'health-state'},'Sem dados'),
         h('span',{class:'health-note'},isFinite(ratio)?'Entram '+brl(ratio)+' para cada R$ 1 que sai no ano.':'Cadastre receitas e despesas.'),
-        h('span',{class:'health-note'},!isFinite(runway)?'':runway<0?'Saldo negativo: sem fôlego de caixa.':'Fôlego de caixa: '+runway.toFixed(1).replace('.',',')+' meses de despesas.'))));
+        h('span',{class:'health-note'},!isFinite(runway)?'':runway<0?'Saldo negativo: sem fôlego de caixa.':'Fôlego de caixa: '+num(runway,1)+' meses de despesas.'))));
 
   const balBtn=h('button',{type:'button',class:'btn-mini',onclick:()=>openM('saldo')},'Ajustar');
   const taxBtn=h('button',{type:'button',class:'btn-mini',onclick:()=>openM('config')},(cfg.taxRate||0)+'%');
@@ -217,7 +231,7 @@ function ring(ratio){
   const col=!isFinite(ratio)?'var(--faint)':ratio>=1.2?'var(--ok)':ratio>=1?'var(--warn)':'var(--danger)';
   s.innerHTML='<circle cx="52" cy="52" r="'+R+'" fill="none" stroke="var(--card-2)" stroke-width="7"/>'+
     '<circle cx="52" cy="52" r="'+R+'" fill="none" stroke="'+col+'" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+(C*frac)+' '+C+'" transform="rotate(-90 52 52)"/>'+
-    '<text x="52" y="58" text-anchor="middle" fill="var(--fg)" style="font:700 19px var(--font)">'+(isFinite(ratio)?ratio.toFixed(2).replace('.',',')+'x':'—')+'</text>';
+    '<text x="52" y="58" text-anchor="middle" fill="var(--fg)" style="font:700 19px var(--font)">'+(isFinite(ratio)?num(ratio,2)+'x':'—')+'</text>';
   return s;
 }
 
@@ -394,7 +408,7 @@ function cobrar(r,o){
   if(!tel||tel.length<12){ toast('Cadastre o telefone do cliente na aba Clientes'); return; }
   const quem=(cl.responsavel||cl.nome||'').split(' ')[0];
   const msg='Olá'+(quem?' '+quem:'')+', tudo bem? Aqui é da Remind. '+
-    'Passando para lembrar que a parcela '+(o.k+1)+'/'+o.n+' do projeto '+(r.name||'')+', no valor de '+brl(o.val)+', venceu em '+fmtDate(o.date)+'. '+
+    'Passando para lembrar que a parcela '+(o.k+1)+'/'+o.n+' do projeto '+(r.name||'')+', no valor de '+brlRaw(o.val)+', venceu em '+fmtDate(o.date)+'. '+
     'Consegue verificar o pagamento pra gente? Se já tiver pago, é só nos enviar o comprovante. Obrigado!';
   window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(msg),'_blank','noopener');
 }
@@ -443,6 +457,10 @@ function selEl(key,opts,onch){
 const F=(label,key,el,full)=>h('div',{class:'field'+(full?' full':'')},h('label',{for:'m-'+key},label),el);
 
 function renderM(fresh){
+  inModal=true;               // no formulário os valores aparecem sempre, para dar para editar
+  try{ renderModalBody(fresh); }finally{ inModal=false; }
+}
+function renderModalBody(fresh){
   const root=document.getElementById('modal-root');
   const d=M.draft, t=M.type, isNew=M.id==='new';
   const focusId=document.activeElement&&document.activeElement.id;
@@ -637,19 +655,19 @@ function runAutoTasks(){
         const cl=S.clientes[r.clientId];
         const who=(cl&&(cl.nome||cl.razao))||r.name||'cliente';
         want('auto_nf_'+id+'_'+o.k,o.date,{title:'Solicitar e enviar NF · '+who,
-          description:'Projeto: '+(r.name||'')+'\nParcela '+(o.k+1)+'/'+o.n+' de '+brl(o.val)+'\nRecebimento em '+fmtDate(o.date)+'.\n\nCriada automaticamente pelo Financeiro.'},'Criada pelo Financeiro (NF)');
+          description:'Projeto: '+(r.name||'')+'\nParcela '+(o.k+1)+'/'+o.n+' de '+brlRaw(o.val)+'\nRecebimento em '+fmtDate(o.date)+'.\n\nCriada automaticamente pelo Financeiro.'},'Criada pelo Financeiro (NF)');
       }
       for(const [id,d] of Object.entries(S.despesas)){
         if(d.method==='cartao') continue;           // itens do cartão são pagos pela fatura
         const o=desOcc(d,ym); if(!o||o.got||!inWindow(o.date)) continue;
         want('auto_pg_'+id+'_'+o.k,o.date,{title:'Pagamento da conta · '+(d.name||'despesa'),
-          description:'Valor: '+brl(o.val)+'\nVencimento: '+fmtDate(o.date)+'\nForma: '+(METHODS[d.method]||'—')+'.\n\nCriada automaticamente pelo Financeiro.'},'Criada pelo Financeiro (pagamento)');
+          description:'Valor: '+brlRaw(o.val)+'\nVencimento: '+fmtDate(o.date)+'\nForma: '+(METHODS[d.method]||'—')+'.\n\nCriada automaticamente pelo Financeiro.'},'Criada pelo Financeiro (pagamento)');
       }
       for(const cid of Object.keys(S.cartoes)){
         const inv=invoice(cid,ym); if(!inv||!inv.total||inv.got||!inWindow(inv.due)) continue;
         const c=inv.c;
         want('auto_pg_card_'+cid+'_'+ym,inv.due,{title:'Pagamento da conta · Fatura '+(c.name||'cartão')+(c.last4?' •••• '+c.last4:''),
-          description:'Total da fatura: '+brl(inv.total)+' ('+inv.items.length+' itens)\nVencimento: '+fmtDate(inv.due)+'.\n\nCriada automaticamente pelo Financeiro.'},'Criada pelo Financeiro (fatura)');
+          description:'Total da fatura: '+brlRaw(inv.total)+' ('+inv.items.length+' itens)\nVencimento: '+fmtDate(inv.due)+'.\n\nCriada automaticamente pelo Financeiro.'},'Criada pelo Financeiro (fatura)');
       }
     }
     if(made.length){

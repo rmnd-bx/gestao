@@ -1,6 +1,9 @@
 /* Módulo Financeiro: grade de cards no estilo dashboard, com as cores do sistema. */
 :root{--c-rec:#2f8fdc;--c-des:#d9692f}
-.fin-actions{display:flex;gap:8px;flex-wrap:wrap}
+.fin-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fin-actions .eye-btn{width:40px;height:40px}
+.fin-actions .eye-btn svg{width:18px;height:18px}
+.fin-actions .eye-btn[aria-pressed="true"]{color:var(--fg)}
 .fin-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .fin-grid.five{grid-template-columns:repeat(5,minmax(0,1fr))}
 .fin-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
