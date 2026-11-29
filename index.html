@@ -567,6 +567,7 @@ function renderModal(fresh){
   }
 
   const foot=h('div',{class:'m-foot'});
+  if(!isNew) foot.append(h('button',{type:'button',class:'link-danger',onclick:doDeleteTask},'Excluir'));
   foot.append(h('span',{class:'spacer'}),h('button',{type:'button',class:'btn btn-primary',onclick:isNew?doCreate:doSave},'Salvar'));
 
   const modal=h('div',{class:'modal',role:'dialog','aria-modal':'true','aria-labelledby':'f-title'},
@@ -600,6 +601,11 @@ function doSave(){
   if(t.status==='concluido'&&before.status!=='concluido') t.completedAt=new Date().toISOString();
   if(t.status!==before.status){ const col=COLS.find(x=>x.id===t.status); log+=' · movida para '+(col?col.name:t.status); }
   persist(id,withLog(t,log)); closeModal(); toast('Tarefa salva');
+}
+function doDeleteTask(){
+  const t=tasks[openId]; if(!t) return;
+  if(!confirm('Excluir a tarefa "'+(t.title||'Sem título')+'"? Isso não pode ser desfeito.')) return;
+  removeTask(openId); closeModal(); toast('Tarefa excluída');
 }
 function lastAuthor(){ try{ const a=localStorage.getItem('remind-kanban-author'); return PEOPLE.includes(a)?a:null; }catch(e){ return null; } }
 // Lê o comentário opcional; devolve {text, author} ou null se estiver vazio.
