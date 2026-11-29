@@ -184,7 +184,7 @@ function viewGeral(){
   // Números do ano inteiro (previsto); os do mês ficam na aba Receitas.
   const realized=yt.entGot-yt.saiGot;
   const row1=h('div',{class:'fin-grid'},
-    tile('Saldo atual na conta',brl0(bal),cfg.balanceAt?'ajustado em '+fmtDate(cfg.balanceAt.slice(0,10)).slice(0,5):'informe o saldo',{accent:true,btn:balBtn,neg:false}),
+    tile('Saldo atual na conta',brl0(bal),cfg.balanceAt?'ajustado em '+fmtDate(cfg.balanceAt.slice(0,10)).slice(0,5):'informe o saldo',{btn:balBtn,neg:bal<0}),
     tile('Despesas do ano · '+year,brl0(yt.sai),'/ pago '+brl0(yt.saiGot),{bar:yt.sai?yt.saiGot/yt.sai*100:0}),
     healthTile);
   const row2=h('div',{class:'fin-grid'},

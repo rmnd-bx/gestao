@@ -5,7 +5,7 @@
 .fin-grid.five{grid-template-columns:repeat(5,minmax(0,1fr))}
 .fin-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .fin-grid+.fin-grid,.fin-grid+.fin-sec,.fin-sec+.fin-sec{margin-top:12px}
-.tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;min-height:158px;display:flex;flex-direction:column;gap:10px;min-width:0;position:relative}
+.tile{background:var(--panel);border:0;border-radius:14px;padding:18px 20px;min-height:158px;display:flex;flex-direction:column;gap:10px;min-width:0;position:relative}
 .tile.accent{background:var(--c-backlog);border-color:var(--c-backlog);color:#fff}
 .tile.accent .tile-label,.tile.accent .tile-side{color:rgba(255,255,255,.82)}
 .tile.small{min-height:118px;padding:16px 18px}
