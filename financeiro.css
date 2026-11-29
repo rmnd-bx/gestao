@@ -8,10 +8,10 @@
 .fin-grid.five{grid-template-columns:repeat(5,minmax(0,1fr))}
 .fin-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .fin-grid+.fin-grid,.fin-grid+.fin-sec,.fin-sec+.fin-sec{margin-top:12px}
-.tile{background:var(--panel);border:0;border-radius:14px;padding:18px 20px;min-height:158px;display:flex;flex-direction:column;gap:10px;min-width:0;position:relative}
+.tile{background:var(--panel);border:0;border-radius:14px;padding:24px 26px;min-height:168px;display:flex;flex-direction:column;gap:10px;min-width:0;position:relative}
 .tile.accent{background:var(--c-backlog);border-color:var(--c-backlog);color:#fff}
 .tile.accent .tile-label,.tile.accent .tile-side{color:rgba(255,255,255,.82)}
-.tile.small{min-height:118px;padding:16px 18px}
+.tile.small{min-height:128px;padding:22px 24px}
 .tile-head{display:flex;align-items:center;gap:8px}
 .tile-label{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .tile-head .btn-mini{margin-left:auto}
@@ -52,7 +52,7 @@
 
 /* Receitas: barra do mês e tabelas */
 .fin-sec{background:var(--panel);border:0;border-radius:14px;overflow:hidden}
-.fin-sec-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.fin-sec-head{display:flex;align-items:center;gap:10px;padding:18px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .fin-sec-head h2{margin:0;font-size:14px;font-weight:700}
 .fin-sec-head .dot{width:4px;height:18px;border-radius:3px}
 .fin-sec-head .sum{font-size:12.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -60,9 +60,9 @@
 .tbl-wrap{overflow-x:auto}
 .tbl{width:100%;border-collapse:collapse;min-width:820px;font-size:12.5px}
 .tbl th{font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);text-align:left;padding:10px 12px;white-space:nowrap}
-.tbl td{padding:12px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;vertical-align:middle}
-.tbl th:first-child,.tbl td:first-child{padding-left:18px}
-.tbl th:last-child,.tbl td:last-child{padding-right:18px;text-align:right}
+.tbl td{padding:14px 12px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;vertical-align:middle}
+.tbl th:first-child,.tbl td:first-child{padding-left:24px}
+.tbl th:last-child,.tbl td:last-child{padding-right:24px;text-align:right}
 .tbl tbody tr{cursor:pointer;transition:background .15s}
 .tbl tbody tr:hover{background:var(--card)}
 .tbl tbody tr:focus-visible{outline:2px solid var(--white);outline-offset:-2px}
@@ -72,7 +72,7 @@
 .tbl tr.card-row td{background:#1c1d21}
 .tbl tr.card-row .name::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--c-semana);margin-right:8px}
 .tbl tr.item-row td{color:var(--muted);border-top-color:#202126}
-.tbl tr.item-row td:first-child{padding-left:42px}
+.tbl tr.item-row td:first-child{padding-left:48px}
 .tbl tr.item-row .name{color:var(--fg);font-weight:600}
 .tbl .empty td{cursor:default;text-align:center!important;color:var(--faint);padding:26px}
 .tbl tr.empty:hover{background:transparent}
