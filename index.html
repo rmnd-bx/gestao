@@ -194,6 +194,71 @@ textarea#f-sub{min-height:72px}
   .fields{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Menu: só o módulo aberto fica destacado */
+.nav a{background:transparent;border-color:transparent;color:var(--muted)}
+.nav a:hover{color:var(--fg);background:var(--card)}
+.nav a[aria-current="page"]{color:var(--fg);background:var(--card);border-color:var(--line)}
+
+/* Editorial */
+.ed-wrap{flex:1;min-height:0;overflow:auto;padding-bottom:24px;padding-left:28px;padding-right:max(28px,env(safe-area-inset-right,0px))}
+.cal-bar{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.cal-bar strong{font-size:16px;font-weight:700;margin-right:auto}
+.cal-bar .icon-btn{width:32px;height:32px}
+.cal{min-width:760px}
+.cal-wd{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));font-size:11px;font-weight:600;color:var(--muted);text-align:center;padding-bottom:8px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.day{background:var(--colbg);min-height:132px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0;transition:background .15s}
+.day.out{background:#09090b}
+.day.out .day-num{color:var(--faint)}
+.day.over{background:#1a1b1f}
+.day-head{display:flex;align-items:center;gap:6px;min-height:24px}
+.day-num{margin-left:auto;font-size:12px;font-weight:600;min-width:24px;height:24px;padding:0 7px;display:grid;place-items:center;border-radius:999px;font-variant-numeric:tabular-nums}
+.day.today .day-num{background:var(--danger);color:#fff}
+.day-add{opacity:0;border:1px solid var(--line);background:var(--card);border-radius:6px;width:24px;height:24px;display:grid;place-items:center;color:var(--muted);padding:0}
+.day-add:hover{color:var(--fg)}
+.day:hover .day-add,.day-add:focus-visible{opacity:1}
+@media (hover:none){.day-add{opacity:1}}
+.day-add svg{width:13px;height:13px}
+.ed-card{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--c-semana);border-radius:8px;padding:7px 9px;text-align:left;width:100%;display:flex;flex-direction:column;gap:5px;font-size:12px;cursor:grab;transition:border-color .15s,opacity .15s}
+.ed-card:hover{border-color:#3a3b41;border-left-color:var(--c-semana)}
+.ed-card .t{font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.ed-card .m{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--muted);font-size:10.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.ed-card.posted,.ed-row.posted{opacity:.45}
+.ed-card.posted:hover,.ed-row.posted:hover{opacity:.8}
+.ed-card.posted,.ed-card.posted:hover{border-left-color:var(--ok)}
+.ed-card.dragging{opacity:.3}
+.tag-posted,.tag-pending{display:inline-flex;align-items:center;font-size:10px;font-weight:700;border-radius:5px;padding:2px 7px;justify-self:start;width:max-content}
+.tag-posted{color:var(--ok);background:rgba(47,179,122,.14)}
+.tag-pending{color:var(--warn);background:rgba(227,161,42,.14)}
+.ed-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--colbg)}
+.ed-row{display:grid;grid-template-columns:100px minmax(0,1fr) 90px 34px 92px;align-items:center;gap:16px;padding:13px 18px;border:0;border-top:1px solid var(--line);background:transparent;text-align:left;width:100%;transition:background .15s,opacity .15s}
+.ed-row:first-child{border-top:0}
+.ed-row.head{font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);padding-block:11px}
+button.ed-row:hover{background:var(--card)}
+.r-title{font-weight:700;overflow-wrap:anywhere}
+.r-date,.r-vars{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.ed-row.head .r-vars{font-size:inherit;color:inherit}
+.ed-empty{border:1px dashed #2c2d32;border-radius:14px;padding:40px 16px;text-align:center;color:var(--faint);font-size:13px}
+.checklist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+.field label.check{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:7px;cursor:pointer;font-weight:600;font-size:13px;letter-spacing:0;text-transform:none;color:var(--fg)}
+.check:hover{background:var(--card-2)}
+.check input{width:18px;height:18px;margin:0;accent-color:var(--ok);flex:none}
+.check input:checked+span{color:var(--muted);text-decoration:line-through}
+.path-row{display:flex;gap:8px}
+.path-row .input{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.ed-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ed-actions .hint{font-size:12px;color:var(--muted)}
+.fields.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:820px){
+  .ed-wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .ed-row{grid-template-columns:78px minmax(0,1fr) auto;gap:12px;padding-inline:14px}
+  .ed-row .r-vars,.ed-row .r-owner{display:none}
+  .fields.two{grid-template-columns:1fr}
+  .side{overflow-x:auto}
+  .nav a{padding:8px 10px}
+  .nav a .count{display:none}
+}
 </style>
 
 </head>
@@ -261,17 +326,38 @@ textarea#f-sub{min-height:72px}
     <div class="brand"><img class="brand-logo" src="logo.svg" alt="Remind" width="336" height="78"></div>
     <nav class="nav" aria-label="Módulos">
       <div class="nav-label">Módulos</div>
-      <a href="#" aria-current="page" id="nav-todo">
+      <a href="#todo" aria-current="page" id="nav-todo">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
         TO-DO <span class="count" id="nav-count"></span>
+      </a>
+      <a href="#editorial" id="nav-editorial">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h6"/></svg>
+        EDITORIAL <span class="count" id="nav-count-ed"></span>
       </a>
     </nav>
   </aside>
 
-  <main class="main">
+  <main class="main" id="view-editorial" hidden>
+    <header class="top">
+      <h1>EDITORIAL</h1>
+      <div class="filter" role="group" aria-label="Visualização" id="ed-views">
+        <button type="button" data-v="cal" aria-pressed="true">Calendário</button>
+        <button type="button" data-v="list" aria-pressed="false">Lista</button>
+      </div>
+      <span class="spacer"></span>
+      <span class="status-note" id="ed-note">Carregando conteúdos…</span>
+      <button type="button" class="btn btn-primary" id="ed-new">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        Novo conteúdo
+      </button>
+    </header>
+    <div class="ed-wrap" id="ed-root"></div>
+  </main>
+
+  <main class="main" id="view-todo">
     <header class="top">
       <h1>TO-DO</h1>
-      <div class="filter" role="group" aria-label="Filtrar por responsável">
+      <div class="filter" role="group" aria-label="Filtrar por responsável" id="todo-filter">
         <button type="button" data-f="todos" aria-pressed="true">Todos</button>
         <button type="button" data-f="Danilo" aria-pressed="false">Danilo</button>
         <button type="button" data-f="Vick" aria-pressed="false">Vick</button>
@@ -301,7 +387,11 @@ const PEOPLE=['Danilo','Vick'];
 const ICON={
   cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
   chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
-  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  prev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
+  next:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>'
 };
 
 let tasks={};          // id -> data
@@ -563,14 +653,273 @@ function scheduleMidnight(){
 
 /* ---------- wiring ---------- */
 document.getElementById('btn-new').addEventListener('click',()=>openModal('new','backlog'));
-document.querySelectorAll('.filter button').forEach(b=>b.addEventListener('click',()=>{
+document.querySelectorAll('#todo-filter button').forEach(b=>b.addEventListener('click',()=>{
   filter=b.dataset.f;
-  document.querySelectorAll('.filter button').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));
+  document.querySelectorAll('#todo-filter button').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));
   try{ localStorage.setItem('remind-kanban-filter',filter); }catch(e){}
   render();
 }));
-document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&openId) closeModal(); });
-try{ const f=localStorage.getItem('remind-kanban-filter'); if(f) document.querySelector('.filter button[data-f="'+f+'"]')?.click(); }catch(e){}
+document.addEventListener('keydown',e=>{ if(e.key!=='Escape') return; if(openId) closeModal(); if(edOpen) edClose(); });
+try{ const f=localStorage.getItem('remind-kanban-filter'); if(f) document.querySelector('#todo-filter button[data-f="'+f+'"]')?.click(); }catch(e){}
+
+/* =================== EDITORIAL =================== */
+const VARS=[
+  {k:'artigo',l:'Artigo site'},
+  {k:'feed',l:'Feed insta'},
+  {k:'reels',l:'Reels insta/tiktok'},
+  {k:'stories',l:'Stories insta'},
+  {k:'linkedin',l:'Linkedin'}
+];
+const MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const MON3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const WD=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const EKEY='remind-editorial';
+let posts={};
+let edOpen=null;       // id do conteúdo no modal, ou 'new'
+let edNewDate='';
+let edView='cal';
+let dragPost=null;
+const nowD=new Date(); let calY=nowD.getFullYear(), calM=nowD.getMonth();
+
+function addDays(s,n){ const [y,m,d]=s.split('-').map(Number); const dt=new Date(y,m-1,d); dt.setDate(dt.getDate()+n); return ymd(dt); }
+const doneCount=p=>VARS.filter(v=>p.checklist&&p.checklist[v.k]).length;
+const shortDate=s=>s?s.slice(8,10)+'/'+s.slice(5,7):'Sem data';
+function edPersist(id,data){
+  posts[id]=data; renderEd();
+  if(!db){ try{ localStorage.setItem(EKEY,JSON.stringify(posts)); }catch(e){} return Promise.resolve(); }
+  writing=writing.then(()=>db.collection('editorial').doc(id).set(data)).catch(()=>toast('Não foi possível salvar. Tente de novo.'));
+  return writing;
+}
+function edRemove(id){
+  delete posts[id]; renderEd();
+  if(!db){ try{ localStorage.setItem(EKEY,JSON.stringify(posts)); }catch(e){} return; }
+  writing=writing.then(()=>db.collection('editorial').doc(id).delete()).catch(()=>toast('Não foi possível excluir.'));
+}
+// Se a data de postagem mudou, a tarefa ligada no TO-DO acompanha (3 dias antes).
+function syncTask(p){
+  const t=p.todoTaskId&&tasks[p.todoTaskId];
+  if(!t||!p.date||t.status==='concluido') return;
+  const due=addDays(p.date,-3);
+  if(t.due!==due) persist(p.todoTaskId,withLog({...t,due},'Entrega ajustada pelo Editorial para '+fmtDate(due)));
+}
+
+function postCard(id,p){
+  const c=h('button',{type:'button',class:'ed-card'+(p.posted?' posted':''),draggable:'true',onclick:()=>edOpenModal(id)},
+    h('span',{class:'t'},p.title||'Sem assunto'),
+    h('span',{class:'m'},h('span',null,shortDate(p.date)),h('span',null,'· '+doneCount(p)+'/'+VARS.length),
+      p.posted?h('span',{class:'tag-posted'},'Postado'):null));
+  c.addEventListener('dragstart',e=>{ dragPost=id; e.dataTransfer.setData('application/x-editorial',id); e.dataTransfer.effectAllowed='move'; c.classList.add('dragging'); });
+  c.addEventListener('dragend',()=>{ dragPost=null; c.classList.remove('dragging'); });
+  return c;
+}
+function renderCal(){
+  const first=new Date(calY,calM,1);
+  const days=new Date(calY,calM+1,0).getDate();
+  const weeks=Math.ceil((first.getDay()+days)/7);
+  const start=new Date(calY,calM,1-first.getDay());
+  const byDate={};
+  for(const [id,p] of Object.entries(posts)) if(p.date) (byDate[p.date]=byDate[p.date]||[]).push([id,p]);
+  const today=todayStr();
+  const cells=[];
+  for(let i=0;i<weeks*7;i++){
+    const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i);
+    const s=ymd(d);
+    const items=(byDate[s]||[]).sort((a,b)=>(a[1].createdAt||'')<(b[1].createdAt||'')?-1:1);
+    const label=(d.getDate()===1?MON3[d.getMonth()]+' ':'')+d.getDate();
+    const cell=h('div',{class:'day'+(d.getMonth()===calM?'':' out')+(s===today?' today':'')},
+      h('div',{class:'day-head'},
+        h('button',{type:'button',class:'day-add','aria-label':'Novo conteúdo em '+fmtDate(s),title:'Novo conteúdo',html:ICON.plus,onclick:()=>edOpenModal('new',s)}),
+        h('span',{class:'day-num'},label)),
+      items.map(([id,p])=>postCard(id,p)));
+    cell.addEventListener('dragover',e=>{ if(!dragPost) return; e.preventDefault(); cell.classList.add('over'); });
+    cell.addEventListener('dragleave',e=>{ if(!cell.contains(e.relatedTarget)) cell.classList.remove('over'); });
+    cell.addEventListener('drop',e=>{
+      cell.classList.remove('over'); const id=dragPost; const p=posts[id];
+      if(!p) return; e.preventDefault();
+      if(p.date===s) return;
+      const np={...p,date:s,updatedAt:new Date().toISOString()};
+      edPersist(id,np); syncTask(np); toast('Postagem movida para '+fmtDate(s));
+    });
+    cells.push(cell);
+  }
+  return h('div',{class:'cal'},
+    h('div',{class:'cal-wd'},WD.map(w=>h('div',null,w))),
+    h('div',{class:'cal-grid'},cells));
+}
+function renderList(){
+  const rows=Object.entries(posts).sort((a,b)=>{
+    const da=a[1].date||'9999', dbb=b[1].date||'9999';
+    if(da!==dbb) return da<dbb?-1:1;
+    return (a[1].createdAt||'')<(b[1].createdAt||'')?-1:1;
+  });
+  if(!rows.length) return h('div',{class:'ed-empty'},'Nenhum conteúdo ainda. Crie o primeiro em "Novo conteúdo".');
+  return h('div',{class:'ed-list'},
+    h('div',{class:'ed-row head'},h('span',null,'Postagem'),h('span',null,'Assunto'),h('span',{class:'r-vars'},'Variações'),h('span',{class:'r-owner'},''),h('span',null,'Status')),
+    rows.map(([id,p])=>h('button',{type:'button',class:'ed-row'+(p.posted?' posted':''),onclick:()=>edOpenModal(id)},
+      h('span',{class:'r-date'},fmtDate(p.date)),
+      h('span',{class:'r-title'},p.title||'Sem assunto'),
+      h('span',{class:'r-vars'},doneCount(p)+'/'+VARS.length),
+      h('span',{class:'r-owner'},avatar(p.owner)),
+      p.posted?h('span',{class:'tag-posted'},'Postado'):h('span',{class:'tag-pending'},'A postar'))));
+}
+function renderEd(){
+  const pending=Object.values(posts).filter(p=>!p.posted).length;
+  document.getElementById('nav-count-ed').textContent=pending||'';
+  document.querySelectorAll('#ed-views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===edView?'true':'false'));
+  const root=document.getElementById('ed-root');
+  if(edView==='cal'){
+    const noDate=Object.values(posts).filter(p=>!p.date).length;
+    const bar=h('div',{class:'cal-bar'},
+      h('strong',null,MONTHS[calM]+' '+calY),
+      noDate?h('button',{type:'button',class:'btn-mini',onclick:()=>setEdView('list')},'Sem data ('+noDate+')'):null,
+      h('button',{type:'button',class:'icon-btn','aria-label':'Mês anterior',html:ICON.prev,onclick:()=>moveMonth(-1)}),
+      h('button',{type:'button',class:'btn-mini',onclick:()=>{const n=new Date();calY=n.getFullYear();calM=n.getMonth();renderEd();}},'Hoje'),
+      h('button',{type:'button',class:'icon-btn','aria-label':'Próximo mês',html:ICON.next,onclick:()=>moveMonth(1)}));
+    root.replaceChildren(bar,renderCal());
+  }else{
+    root.replaceChildren(renderList());
+  }
+  if(edOpen) edRenderModal();
+}
+function moveMonth(n){ const d=new Date(calY,calM+n,1); calY=d.getFullYear(); calM=d.getMonth(); renderEd(); }
+function setEdView(v){ edView=v; try{ localStorage.setItem('remind-editorial-view',v); }catch(e){} renderEd(); }
+
+/* ----- modal do conteúdo ----- */
+function edOpenModal(id,date){ edOpen=id; edNewDate=date||''; edRenderModal(true); }
+function edClose(){ edOpen=null; document.getElementById('modal-root').replaceChildren(); }
+function edVals(){
+  const g=k=>document.getElementById(k);
+  const checklist={}; VARS.forEach(v=>{ checklist[v.k]=!!g('e-v-'+v.k).checked; });
+  return {title:g('e-title').value.trim(),date:g('e-date').value,owner:g('e-owner').value,folder:g('e-folder').value.trim(),checklist};
+}
+function edRenderModal(fresh){
+  const root=document.getElementById('modal-root');
+  const isNew=edOpen==='new';
+  const p=isNew?null:posts[edOpen];
+  if(!isNew&&!p){ edClose(); return; }
+  let v;
+  if(!fresh&&document.getElementById('e-title')) v=edVals();
+  else v=isNew?{title:'',date:edNewDate,owner:lastAuthor()||'Danilo',folder:'',checklist:{}}
+              :{title:p.title||'',date:p.date||'',owner:validOwner(p.owner),folder:p.folder||'',checklist:{...(p.checklist||{})}};
+  const focusId=document.activeElement&&document.activeElement.id;
+  const sel=(id,opts,val)=>h('select',{class:'input',id},opts.map(o=>h('option',{value:o,selected:o===val?'selected':null},o)));
+
+  const body=h('div',{class:'m-body'});
+  if(p&&p.posted) body.append(h('div',{class:'banner aprovado'},h('strong',null,'Postado'+(p.postedAt?' em '+fmtStamp(p.postedAt).slice(0,5):''))));
+  body.append(
+    h('div',{class:'fields two'},
+      h('div',{class:'field'},h('label',{for:'e-date'},'Data da postagem'),h('input',{class:'input',type:'date',id:'e-date',value:v.date,onchange:()=>edRenderModal()})),
+      h('div',{class:'field'},h('label',{for:'e-owner'},'Responsável'),sel('e-owner',PEOPLE,v.owner))),
+    h('div',{class:'field'},h('span',{class:'sec-label'},'Variações ('+VARS.filter(x=>v.checklist[x.k]).length+'/'+VARS.length+')'),
+      h('ul',{class:'checklist'},VARS.map(x=>h('li',null,h('label',{class:'check'},
+        h('input',{type:'checkbox',id:'e-v-'+x.k,checked:v.checklist[x.k]?'checked':null,onchange:()=>edRenderModal()}),
+        h('span',null,x.l)))))),
+    h('div',{class:'field'},h('label',{for:'e-folder'},'Pasta no servidor'),
+      h('div',{class:'path-row'},
+        h('input',{class:'input',id:'e-folder',value:v.folder,placeholder:'Ex.: \\\\servidor\\Remind\\Editorial\\2026\\11-assunto',spellcheck:'false'}),
+        h('button',{type:'button',class:'btn',onclick:copyFolder},'Copiar'))));
+
+  const linked=p&&p.todoTaskId&&tasks[p.todoTaskId];
+  const due=v.date?addDays(v.date,-3):'';
+  const taskBtn=linked
+    ? [h('button',{type:'button',class:'btn',onclick:openLinkedTask},'Abrir tarefa no TO-DO'),
+       h('span',{class:'hint'},'Entrega em '+fmtDate(linked.due)+(linked.status==='concluido'?' · concluída':''))]
+    : [h('button',{type:'button',class:'btn',onclick:doTask},h('span',{html:ICON.plus,'aria-hidden':'true',style:'display:flex'}),'Criar tarefa no TO-DO'),
+       h('span',{class:'hint'},due?'Entrega em '+fmtDate(due)+' (3 dias antes)':'Defina a data da postagem')];
+  body.append(h('div',{class:'field'},h('span',{class:'sec-label'},'Ações'),
+    h('div',{class:'ed-actions'},taskBtn,
+      p&&p.posted
+        ? h('button',{type:'button',class:'btn',onclick:doPosted},'Desfazer postado')
+        : h('button',{type:'button',class:'btn act-done',onclick:doPosted},h('span',{html:ICON.check,'aria-hidden':'true',style:'display:flex'}),'Concluir (postado)'))));
+
+  const foot=h('div',{class:'m-foot'},
+    isNew?null:h('button',{type:'button',class:'link-danger',onclick:doDeletePost},'Excluir'),
+    h('span',{class:'spacer'}),
+    h('button',{type:'button',class:'btn btn-primary',onclick:doSavePost},'Salvar'));
+  const modal=h('div',{class:'modal',role:'dialog','aria-modal':'true','aria-labelledby':'e-title'},
+    h('div',{class:'m-head'},
+      h('input',{class:'m-title',id:'e-title',value:v.title,placeholder:'Assunto do conteúdo','aria-label':'Assunto do conteúdo'}),
+      h('button',{type:'button',class:'icon-btn','aria-label':'Fechar',html:ICON.x,onclick:edClose})),
+    body,foot);
+  const ov=h('div',{class:'overlay',onclick:e=>{ if(e.target===ov) edClose(); }},modal);
+  root.replaceChildren(ov);
+  const f=document.getElementById(fresh&&isNew?'e-title':focusId);
+  if(f) f.focus({preventScroll:true});
+}
+// Grava o formulário (cria se for novo). Devolve o id, ou null se faltar o assunto.
+function edSaveCore(extra){
+  const v=edVals();
+  if(!v.title){ document.getElementById('e-title').focus(); toast('Dê um nome para o assunto'); return null; }
+  const isNew=edOpen==='new';
+  const id=isNew?newId():edOpen;
+  const before=isNew?{}:posts[id]||{};
+  const now=new Date().toISOString();
+  const p={...before,...v,...(extra||{}),updatedAt:now};
+  if(isNew) p.createdAt=now;
+  edOpen=id;
+  edPersist(id,p);
+  if(!isNew&&before.date!==p.date) syncTask(p);
+  return id;
+}
+function doSavePost(){ if(edSaveCore()){ edClose(); toast('Conteúdo salvo'); } }
+function doTask(){
+  if(!document.getElementById('e-date').value){ document.getElementById('e-date').focus(); toast('Defina a data da postagem primeiro'); return; }
+  const id=edSaveCore(); if(!id) return;
+  const p=posts[id];
+  const due=addDays(p.date,-3);
+  const today=todayStr();
+  const status=due<=today?'hoje':due<=weekEndStr()?'semana':'backlog';
+  const lines=VARS.map(x=>(p.checklist&&p.checklist[x.k]?'✓ ':'○ ')+x.l);
+  const desc='Conteúdo do Editorial com postagem em '+fmtDate(p.date)+'.\n\nVariações:\n'+lines.join('\n')+(p.folder?'\n\nPasta: '+p.folder:'');
+  const tid=newId();
+  persist(tid,withLog({title:'Editorial · '+p.title,due,owner:validOwner(p.owner),status,description:desc,blockReason:'',editorialId:id,createdAt:new Date().toISOString()},'Criada pelo Editorial'));
+  edPersist(id,{...posts[id],todoTaskId:tid});
+  edRenderModal(true);
+  toast('Tarefa criada no TO-DO para '+fmtDate(due));
+}
+function openLinkedTask(){
+  const id=edSaveCore(); if(!id) return;
+  const tid=posts[id].todoTaskId;
+  edClose(); go('todo'); openModal(tid);
+}
+function doPosted(){
+  const was=edOpen!=='new'&&posts[edOpen]&&posts[edOpen].posted;
+  const id=edSaveCore(was?{posted:false,postedAt:null}:{posted:true,postedAt:new Date().toISOString()});
+  if(!id) return;
+  edClose(); toast(was?'Marcado como não postado':'Conteúdo marcado como postado');
+}
+function doDeletePost(){
+  const p=posts[edOpen]; if(!p) return;
+  if(!confirm('Excluir o conteúdo "'+(p.title||'Sem assunto')+'"? Isso não pode ser desfeito.')) return;
+  edRemove(edOpen); edClose(); toast('Conteúdo excluído');
+}
+function copyFolder(){
+  const v=document.getElementById('e-folder').value.trim();
+  if(!v){ toast('Nenhum caminho para copiar'); return; }
+  (navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>toast('Caminho copiado'),()=>{ const el=document.getElementById('e-folder'); el.select(); toast('Selecionado: use Ctrl+C'); });
+}
+
+/* ----- troca de módulo ----- */
+let currentView=null;
+function go(view){
+  if(view!=='editorial') view='todo';
+  if(location.hash!=='#'+view) history.replaceState(null,'','#'+view);
+  if(view===currentView) return;
+  currentView=view;
+  closeModal(); edClose();
+  document.getElementById('view-todo').hidden=view!=='todo';
+  document.getElementById('view-editorial').hidden=view!=='editorial';
+  document.getElementById('nav-todo').toggleAttribute('aria-current',view==='todo');
+  document.getElementById('nav-editorial').toggleAttribute('aria-current',view==='editorial');
+  if(view==='todo') document.getElementById('nav-todo').setAttribute('aria-current','page');
+  else document.getElementById('nav-editorial').setAttribute('aria-current','page');
+}
+window.addEventListener('hashchange',()=>go(location.hash.slice(1)));
+document.getElementById('ed-new').addEventListener('click',()=>edOpenModal('new',''));
+document.querySelectorAll('#ed-views button').forEach(b=>b.addEventListener('click',()=>setEdView(b.dataset.v)));
+try{ const v=localStorage.getItem('remind-editorial-view'); if(v==='list'||v==='cal') edView=v; }catch(e){}
+go(location.hash.slice(1));
+renderEd();
 
 render();
 
@@ -578,7 +927,10 @@ render();
   let store=null;
   try{ store=window.claude&&window.claude.use?await window.claude.use('db'):null; }catch(e){ store=null; }
   if(!store){
-    loadLocal(); setNote('Salvando só neste navegador'); render(); runAuto(); scheduleMidnight(); return;
+    loadLocal(); setNote('Salvando só neste navegador'); render(); runAuto(); scheduleMidnight();
+    try{ posts=JSON.parse(localStorage.getItem(EKEY)||'{}')||{}; }catch(e){ posts={}; }
+    document.getElementById('ed-note').textContent='Salvando só neste navegador'; renderEd();
+    return;
   }
   let autoStarted=false;
   db=store;
@@ -593,6 +945,12 @@ render();
     clearTimeout(timer);
     setNote(err&&err.code==='revoked'?'Acesso encerrado':'Não foi possível carregar as tarefas');
   });
+  db.collection('editorial').onSnapshot(snap=>{
+    const next={}; snap.docs.forEach(d=>{ next[d.id]=d.data(); });
+    posts=next;
+    if(!snap.metadata.fromCache) document.getElementById('ed-note').textContent='';
+    renderEd();
+  },()=>{ document.getElementById('ed-note').textContent='Não foi possível carregar os conteúdos'; });
 })();
 })();
 </script>
