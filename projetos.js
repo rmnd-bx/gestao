@@ -362,9 +362,9 @@ function shareClient(){
 function openM(type,id){
   if(type==='info'){
     const p=id==='new'?null:P[id];
-    M={type,id,draft:p?{nome:p.nome||'',cliente:p.cliente||'',inicio:p.inicio||'',fim:p.fim||'',status:p.status||'ativo',
+    M={type,id,draft:p?{nome:p.nome||'',cliente:p.cliente||'',clienteId:p.clienteId||'',inicio:p.inicio||'',fim:p.fim||'',status:p.status||'ativo',
         miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''}
-      :{nome:'',cliente:'',inicio:todayStr(),fim:'',status:'ativo',miro:'',proposta:'',contrato:'',grupo:'',etapasTxt:''}};
+      :{nome:'',cliente:'',clienteId:'',inicio:todayStr(),fim:'',status:'ativo',miro:'',proposta:'',contrato:'',grupo:'',etapasTxt:''}};
   }else if(type==='etapas'){
     M={type,id,draft:{rows:(P[id].etapas||[]).map(s=>({...s})),paste:'',pasteOpen:!(P[id].etapas||[]).length}};
   }else{
@@ -386,16 +386,28 @@ function renderM(fresh){
     const isNew=M.id==='new';
     title=h('input',{class:'m-title',id:'pm-nome',value:d.nome,placeholder:'Nome do projeto','aria-label':'Nome do projeto'});
     title.addEventListener('input',()=>{ d.nome=title.value; });
-    const names=[...new Set(Object.values(clientes).map(c=>c.nome||c.razao).filter(Boolean))].sort();
+    // Cliente vem da lista do Financeiro > Clientes.
+    const opts=Object.entries(clientes).map(([id,c])=>[id,c.nome||c.razao||'Sem nome']).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));
+    if(d.clienteId&&!clientes[d.clienteId]) d.clienteId='';
+    if(!d.clienteId&&d.cliente){ const m=clientIdOf(d.cliente); if(m) d.clienteId=m; }
+    const clSel=h('select',{class:'input',id:'pm-cliente'},
+      h('option',{value:''},opts.length?'Escolha o cliente':'Nenhum cliente cadastrado'),
+      !d.clienteId&&d.cliente?h('option',{value:'__old',selected:'selected'},d.cliente+' (fora da lista)'):null,
+      opts.map(([id,n])=>h('option',{value:id,selected:id===d.clienteId?'selected':null},n)),
+      h('option',{value:'__new'},'+ Cadastrar novo cliente…'));
+    clSel.addEventListener('change',()=>{
+      if(clSel.value==='__new'){ closeM(); A.go('financeiro'); A.openCliente&&A.openCliente(); toast('Cadastre o cliente e depois volte para criar o projeto'); return; }
+      if(clSel.value==='__old') return;
+      d.clienteId=clSel.value; d.cliente=clSel.value?opts.find(o=>o[0]===clSel.value)[1]:'';
+    });
     body=h('div',{class:'m-body'},
       h('div',{class:'fields two'},
-        F('Cliente','cliente',inp(d,'cliente',{list:'pm-cl',placeholder:'Nome do cliente',autocomplete:'off'})),
+        F('Cliente','cliente',clSel),
         isNew?F('Link da proposta','proposta',inp(d,'proposta',{type:'url',placeholder:'https://…'}))
           :F('Situação','status',(()=>{ const s=h('select',{class:'input',id:'pm-status'},
               h('option',{value:'ativo',selected:d.status!=='inativo'?'selected':null},'Ativo'),
               h('option',{value:'inativo',selected:d.status==='inativo'?'selected':null},'Inativo'));
               s.addEventListener('change',()=>{ d.status=s.value; }); return s; })())),
-      h('datalist',{id:'pm-cl'},names.map(n=>h('option',{value:n}))),
       h('div',{class:'fields two'},
         F('Data de início','inicio',inp(d,'inicio',{type:'date'})),
         F('Data final estimada','fim',inp(d,'fim',{type:'date'}))),
@@ -476,8 +488,9 @@ function clientIdOf(name){ const n=name.trim().toLowerCase(); const e=Object.ent
 function saveInfo(){
   const d=M.draft;
   if(!d.nome.trim()){ document.getElementById('pm-nome').focus(); toast('Dê um nome para o projeto'); return; }
+  if(!d.clienteId&&!d.cliente){ document.getElementById('pm-cliente').focus(); toast('Escolha o cliente'); return; }
   if(d.inicio&&d.fim&&d.fim<d.inicio){ document.getElementById('pm-fim').focus(); toast('A data final está antes do início'); return; }
-  const base={nome:d.nome.trim(),cliente:d.cliente.trim(),clienteId:clientIdOf(d.cliente),inicio:d.inicio,fim:d.fim,links:linksOf(d)};
+  const base={nome:d.nome.trim(),cliente:d.cliente.trim(),clienteId:d.clienteId||clientIdOf(d.cliente),inicio:d.inicio,fim:d.fim,links:linksOf(d)};
   if(M.id==='new'){
     const etapas=parseStages(d.etapasTxt,d.inicio,d.fim);
     if(!base.fim&&etapas.length) base.fim=etapas[etapas.length-1].fim;
