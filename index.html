@@ -821,20 +821,17 @@ function edRenderModal(fresh){
 
   const linked=p&&p.todoTaskId&&tasks[p.todoTaskId];
   const due=v.date?addDays(v.date,-3):'';
+  const postedBtn=p&&p.posted
+    ? h('button',{type:'button',class:'btn',onclick:doPosted},'Desfazer postado')
+    : h('button',{type:'button',class:'btn act-done',onclick:doPosted},h('span',{html:ICON.check,'aria-hidden':'true',style:'display:flex'}),'Postado');
   const taskBtn=linked
-    ? [h('button',{type:'button',class:'btn',onclick:openLinkedTask},'Abrir tarefa no TO-DO'),
-       h('span',{class:'hint'},'Entrega em '+fmtDate(linked.due)+(linked.status==='concluido'?' · concluída':''))]
-    : [h('button',{type:'button',class:'btn',onclick:doTask},h('span',{html:ICON.plus,'aria-hidden':'true',style:'display:flex'}),'Criar tarefa no TO-DO'),
-       h('span',{class:'hint'},due?'Entrega em '+fmtDate(due)+' (3 dias antes)':'Defina a data da postagem')];
-  body.append(h('div',{class:'field'},h('span',{class:'sec-label'},'Ações'),
-    h('div',{class:'ed-actions'},taskBtn,
-      p&&p.posted
-        ? h('button',{type:'button',class:'btn',onclick:doPosted},'Desfazer postado')
-        : h('button',{type:'button',class:'btn act-done',onclick:doPosted},h('span',{html:ICON.check,'aria-hidden':'true',style:'display:flex'}),'Concluir (postado)'))));
+    ? h('button',{type:'button',class:'btn',onclick:openLinkedTask,title:'Entrega em '+fmtDate(linked.due)+(linked.status==='concluido'?' · concluída':'')},'Abrir tarefa')
+    : h('button',{type:'button',class:'btn',onclick:doTask,title:due?'Entrega em '+fmtDate(due)+' (3 dias antes da postagem)':'Defina a data da postagem'},h('span',{html:ICON.plus,'aria-hidden':'true',style:'display:flex'}),'Criar tarefa');
 
   const foot=h('div',{class:'m-foot'},
     isNew?null:h('button',{type:'button',class:'link-danger',onclick:doDeletePost},'Excluir'),
     h('span',{class:'spacer'}),
+    postedBtn,taskBtn,
     h('button',{type:'button',class:'btn btn-primary',onclick:doSavePost},'Salvar'));
   const modal=h('div',{class:'modal',role:'dialog','aria-modal':'true','aria-labelledby':'e-title'},
     h('div',{class:'m-head'},
