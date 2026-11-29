@@ -11,7 +11,7 @@ const LKEY='remind-financeiro';
 
 let fdb=null, loaded=false;
 const S={receitas:{},despesas:{},cartoes:{},clientes:{}};
-let cfg={taxRate:6,balanceBase:0,balanceAt:''};
+let cfg={taxRate:0,balanceBase:0,balanceAt:''};
 let tab='geral';
 let curYM=todayStr().slice(0,7);
 let M=null;            // modal aberto: {type,id,draft,ym}
@@ -96,16 +96,22 @@ function invoice(cid,ym){
   return {cid,c,items,total,due,got,status:got?'pago':due<todayStr()?'atrasado':'aberto'};
 }
 function monthTotals(ym){
-  let ent=0,entGot=0,sai=0,saiGot=0;
+  let ent=0,entGot=0,sai=0,saiGot=0,impDes=0;
   for(const r of Object.values(S.receitas)){ const o=recOcc(r,ym); if(o){ ent+=o.val; if(o.got) entGot+=o.val; } }
-  for(const d of Object.values(S.despesas)){ if(d.method==='cartao') continue; const o=desOcc(d,ym); if(o){ sai+=o.val; if(o.got) saiGot+=o.val; } }
+  for(const d of Object.values(S.despesas)){
+    const o=desOcc(d,ym); if(!o) continue;
+    if(isTax(d)) impDes+=o.val;                      // DAS, DARF etc. lançados como despesa
+    if(d.method==='cartao') continue;
+    sai+=o.val; if(o.got) saiGot+=o.val;
+  }
   for(const cid of Object.keys(S.cartoes)){ const inv=invoice(cid,ym); if(inv&&inv.total){ sai+=inv.total; if(inv.got) saiGot+=inv.total; } }
-  const imp=ent*(+cfg.taxRate||0)/100;
-  const res=ent-sai-imp;
-  return {ent:r2(ent),entGot:r2(entGot),sai:r2(sai),saiGot:r2(saiGot),imp:r2(imp),res:r2(res),margem:ent?res/ent:NaN};
+  const impRate=ent*(+cfg.taxRate||0)/100;          // estimativa por alíquota (opcional, padrão 0%)
+  const res=ent-sai-impRate;
+  // imp = total de impostos para exibir; impDes já está dentro das saídas.
+  return {ent:r2(ent),entGot:r2(entGot),sai:r2(sai),saiGot:r2(saiGot),imp:r2(impRate+impDes),impRate:r2(impRate),res:r2(res),margem:ent?res/ent:NaN};
 }
 function yearTotals(year){
-  const t={ent:0,sai:0,imp:0,res:0,entGot:0,saiGot:0};
+  const t={ent:0,sai:0,imp:0,impRate:0,res:0,entGot:0,saiGot:0};
   for(let m=1;m<=12;m++){ const x=monthTotals(year+'-'+pad(m)); for(const k in t) t[k]+=x[k]; }
   t.margem=t.ent?t.res/t.ent:NaN; return t;
 }
@@ -158,7 +164,7 @@ function viewGeral(){
   const mt=monthTotals(ym), yt=yearTotals(year);
   const bal=balance();
   // Saúde: quanto entra para cada R$ 1 que sai no ano (saídas + impostos), e fôlego de caixa em meses.
-  const outY=yt.sai+yt.imp;
+  const outY=yt.sai+yt.impRate;
   const ratio=outY?yt.ent/outY:(yt.ent?Infinity:NaN);
   const monthsSoFar=+ym.slice(5,7);
   let saiPast=0; for(let m=1;m<=monthsSoFar;m++) saiPast+=monthTotals(year+'-'+pad(m)).sai;
@@ -170,24 +176,26 @@ function viewGeral(){
     h('div',{class:'health'},ring(ratio),
       h('div',{class:'health-txt'},
         state?h('span',{class:'health-state '+state[0]},state[1]):h('span',{class:'health-state'},'Sem dados'),
-        h('span',{class:'health-note'},isFinite(ratio)?'Entram '+brl(ratio)+' para cada R$ 1 que sai no ano (com impostos).':'Cadastre receitas e despesas.'),
+        h('span',{class:'health-note'},isFinite(ratio)?'Entram '+brl(ratio)+' para cada R$ 1 que sai no ano.':'Cadastre receitas e despesas.'),
         h('span',{class:'health-note'},!isFinite(runway)?'':runway<0?'Saldo negativo: sem fôlego de caixa.':'Fôlego de caixa: '+runway.toFixed(1).replace('.',',')+' meses de despesas.'))));
 
   const balBtn=h('button',{type:'button',class:'btn-mini',onclick:()=>openM('saldo')},'Ajustar');
   const taxBtn=h('button',{type:'button',class:'btn-mini',onclick:()=>openM('config')},(cfg.taxRate||0)+'%');
+  // Números do ano inteiro (previsto); os do mês ficam na aba Receitas.
+  const realized=yt.entGot-yt.saiGot;
   const row1=h('div',{class:'fin-grid'},
     tile('Saldo atual na conta',brl0(bal),cfg.balanceAt?'ajustado em '+fmtDate(cfg.balanceAt.slice(0,10)).slice(0,5):'informe o saldo',{accent:true,btn:balBtn,neg:false}),
-    tile('Despesas do mês',brl0(mt.sai),'/ pago '+brl0(mt.saiGot),{bar:mt.sai?mt.saiGot/mt.sai*100:0}),
+    tile('Despesas do ano · '+year,brl0(yt.sai),'/ pago '+brl0(yt.saiGot),{bar:yt.sai?yt.saiGot/yt.sai*100:0}),
     healthTile);
   const row2=h('div',{class:'fin-grid'},
-    tile('Impostos do mês',brl0(mt.imp),'/ ano '+brl0(yt.imp),{btn:taxBtn}),
-    tile('Margem líquida do mês',pct(mt.margem),'/ ano '+pct(yt.margem),{neg:mt.margem<0,bar:isFinite(mt.margem)?mt.margem*100:0}),
-    tile('Resultado líquido do mês',brl0(mt.res),'/ ano '+brl0(yt.res),{neg:mt.res<0}));
+    tile('Impostos do ano · '+year,brl0(yt.imp),'DAS, DARF e outros',{btn:cfg.taxRate?taxBtn:null}),
+    tile('Margem líquida do ano · '+year,pct(yt.margem),'/ receita '+brl0(yt.ent),{neg:yt.margem<0,bar:isFinite(yt.margem)?yt.margem*100:0}),
+    tile('Resultado líquido do ano · '+year,brl0(yt.res),'/ realizado '+brl0(realized),{neg:yt.res<0}));
 
   const months=[]; for(let m=1;m<=12;m++){ const key=year+'-'+pad(m); months.push({key,label:MON3[m-1],t:monthTotals(key)}); }
   const curM=+ym.slice(5,7);
   const evo=months.map((x,i)=>({label:x.label,a:i<curM?x.t.entGot:null,b:i<curM?x.t.saiGot:null,full:MONTHS[i]}));
-  const proj=months.map((x,i)=>({label:x.label,a:x.t.ent,b:x.t.sai+x.t.imp,full:MONTHS[i],future:i>=curM-1}));
+  const proj=months.map((x,i)=>({label:x.label,a:x.t.ent,b:x.t.sai+x.t.impRate,full:MONTHS[i],future:i>=curM-1}));
   const row3=h('div',{class:'fin-grid two'},
     h('div',{class:'tile chart-tile'},
       h('div',{class:'tile-head'},h('span',{class:'tile-label'},'Evolução financeira · '+year)),
@@ -195,7 +203,7 @@ function viewGeral(){
       barChart(evo,'Recebido','Pago')),
     h('div',{class:'tile chart-tile'},
       h('div',{class:'tile-head'},h('span',{class:'tile-label'},'Projeção de entradas e saídas · '+year)),
-      legend([['Entradas previstas','var(--c-rec)',1],['Saídas previstas + impostos','var(--c-des)',1]]),
+      legend([['Entradas previstas','var(--c-rec)',1],['Saídas previstas','var(--c-des)',1]]),
       lineChart(proj,'Entradas','Saídas')));
   return h('div',null,row1,row2,row3);
 }
@@ -290,7 +298,7 @@ function viewReceitas(){
     tile('Entradas',brl0(t.ent),'/ recebido '+brl0(t.entGot),{small:true}),
     tile('Saídas',brl0(t.sai),'/ pago '+brl0(t.saiGot),{small:true}),
     tile('Receita líquida',brl0(t.res),null,{small:true,neg:t.res<0}),
-    tile('Impostos',brl0(t.imp),(cfg.taxRate||0)+'%',{small:true}),
+    tile('Impostos',brl0(t.imp),'DAS, DARF…',{small:true}),
     tile('Margem líquida',pct(t.margem),null,{small:true,neg:t.margem<0}));
 
   // Entradas
@@ -466,6 +474,9 @@ function renderM(fresh){
     fields.push(F('Forma de pagamento','method',selEl('method',Object.entries(METHODS),true)));
     if(d.method==='cartao') fields.push(F('Cartão','cardId',cards.length?selEl('cardId',cards.map(([id,c])=>[id,(c.name||'Cartão')+(c.last4?' •••• '+c.last4:'')])):h('button',{type:'button',class:'btn',onclick:()=>{ closeM(); openM('cartao','new'); }},'Cadastrar um cartão primeiro')));
     body.push(h('div',{class:'fields four'},fields));
+    const taxCb=h('input',{type:'checkbox',checked:isTax(d)?'checked':null});
+    taxCb.addEventListener('change',()=>{ d.tax=taxCb.checked; });
+    body.push(h('label',{class:'pay-toggle'},taxCb,h('span',null,'É imposto'),h('small',null,'DAS, DARF, ISS… entra no card de Impostos')));
     if(d.method==='cartao') body.push(h('p',{class:'m-note'},'Itens no cartão aparecem embaixo da fatura e não somam nas despesas: só o total da fatura conta.'));
     else if(!isNew&&d.first){
       const o=desOcc(d,M.ym);
@@ -478,7 +489,7 @@ function renderM(fresh){
       if(!d.first){ focus('m-first','Informe a data'); return; }
       if(d.method==='cartao'&&!S.cartoes[d.cardId]){ toast('Escolha ou cadastre um cartão'); return; }
       const id=isNew?newId():M.id;
-      put('despesas',id,{...d,name:d.name.trim(),amount:r2(d.amount),n:Math.max(1,parseInt(d.n)||1),cardId:d.method==='cartao'?d.cardId:'',updatedAt:nowIso(),createdAt:d.createdAt||nowIso()});
+      put('despesas',id,{...d,tax:isTax(d),name:d.name.trim(),amount:r2(d.amount),n:Math.max(1,parseInt(d.n)||1),cardId:d.method==='cartao'?d.cardId:'',updatedAt:nowIso(),createdAt:d.createdAt||nowIso()});
       closeM(); toast('Despesa salva');
     }));
   }
@@ -559,6 +570,8 @@ function renderM(fresh){
   // campos que mudam o cálculo exibido
   ['m-total','m-n'].forEach(k=>{ const el=document.getElementById(k); if(el) el.addEventListener('change',()=>renderM()); });
 }
+// Sem escolha manual, reconhece impostos pelo nome.
+function isTax(d){ return typeof d.tax==='boolean'?d.tax:/\b(das|darf|iss|inss|irpj|csll|pis|cofins|imposto|simples nacional)\b/i.test(d.name||''); }
 function payToggle(on,label,sub,set){
   const cb=h('input',{type:'checkbox',checked:on?'checked':null});
   cb.addEventListener('change',()=>set(cb.checked));
