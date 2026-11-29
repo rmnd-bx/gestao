@@ -727,6 +727,8 @@ document.querySelectorAll('#fin-tabs button').forEach(b=>b.addEventListener('cli
 try{ const t=localStorage.getItem('remind-fin-tab'); if(['geral','receitas','clientes'].includes(t)) tab=t; }catch(e){}
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&M) closeM(); });
 A.onLeave.push(()=>{ M=null; });
+// Usado pelo módulo Projetos: lê e grava a receita ligada a um projeto.
+A.fin={receita:id=>S.receitas[id]||null,saveReceita:(id,data)=>put('receitas',id,data),loaded:()=>loaded};
 // Usado pelo módulo Projetos: abre o cadastro de cliente na aba Clientes.
 A.openCliente=()=>{ tab='clientes'; try{ localStorage.setItem('remind-fin-tab',tab); }catch(e){} render(); openM('cliente','new'); };
 

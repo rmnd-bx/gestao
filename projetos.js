@@ -362,9 +362,11 @@ function shareClient(){
 function openM(type,id){
   if(type==='info'){
     const p=id==='new'?null:P[id];
-    M={type,id,draft:p?{nome:p.nome||'',cliente:p.cliente||'',clienteId:p.clienteId||'',inicio:p.inicio||'',fim:p.fim||'',status:p.status||'ativo',
+    const rec=p&&p.receitaId&&A.fin?A.fin.receita(p.receitaId):null;
+    const fin=rec?{valor:String(rec.total||''),parcelas:String(rec.n||1),primeiro:rec.first||''}:{valor:'',parcelas:'1',primeiro:''};
+    M={type,id,draft:p?{...fin,nome:p.nome||'',cliente:p.cliente||'',clienteId:p.clienteId||'',inicio:p.inicio||'',fim:p.fim||'',status:p.status||'ativo',
         miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''}
-      :{nome:'',cliente:'',clienteId:'',inicio:todayStr(),fim:'',status:'ativo',miro:'',proposta:'',contrato:'',grupo:'',etapasTxt:''}};
+      :{...fin,nome:'',cliente:'',clienteId:'',inicio:todayStr(),fim:'',status:'ativo',miro:'',proposta:'',contrato:'',grupo:'',etapasTxt:''}};
   }else if(type==='etapas'){
     M={type,id,draft:{rows:(P[id].etapas||[]).map(s=>({...s})),paste:'',pasteOpen:!(P[id].etapas||[]).length}};
   }else{
@@ -419,7 +421,8 @@ function renderM(fresh){
       h('div',{class:'fields two'},
         F('Mesa digital (Miro)','miro',inp(d,'miro',{type:'url',placeholder:'https://miro.com/…'})),
         F('Contrato','contrato',inp(d,'contrato',{type:'url',placeholder:'https://…'}))),
-      F('Grupo do WhatsApp do projeto','grupo',inp(d,'grupo',{type:'url',placeholder:'https://chat.whatsapp.com/…'})));
+      F('Grupo do WhatsApp do projeto','grupo',inp(d,'grupo',{type:'url',placeholder:'https://chat.whatsapp.com/…'})),
+      finSection(d,isNew));
     foot=h('div',{class:'m-foot'},
       isNew?null:h('button',{type:'button',class:'link-danger',onclick:doDelete},'Excluir projeto'),
       h('span',{class:'spacer'}),
@@ -471,6 +474,30 @@ function renderM(fresh){
   document.getElementById('modal-root').replaceChildren(ov);
   if(fresh&&M.type==='info'&&M.id==='new') title.focus();
 }
+/* Financeiro do projeto: vira uma receita no módulo Financeiro (parcelas, recebimentos, cobrança, NF). */
+const brl=v=>(Math.round((+v||0)*100)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+function addMonthsD(s,n){ const [y,m,d]=s.split('-').map(Number); const last=new Date(y,m+n,0).getDate(); return ymd(new Date(y,m-1+n,Math.min(d,last))); }
+function finSection(d,isNew){
+  const calc=h('p',{class:'calc'});
+  const upd=()=>{
+    const n=Math.max(1,parseInt(d.parcelas)||1), v=+String(d.valor).replace(',','.')||0;
+    if(v>0) calc.replaceChildren('Valor mensal: ',h('strong',null,brl(v/n)),n>1&&d.primeiro?' · última parcela em '+fmtDate(addMonthsD(d.primeiro,n-1)):'');
+    else calc.replaceChildren('Preencha o valor para lançar a receita no Financeiro.');
+  };
+  const vals=['valor','parcelas','primeiro'].map(k=>{ const el=inp(d,k,k==='valor'?{type:'number',min:'0',step:'0.01',inputmode:'decimal',placeholder:'0,00'}:k==='parcelas'?{type:'number',min:'1',step:'1'}:{type:'date'}); el.addEventListener('input',upd); return el; });
+  upd();
+  const p=!isNew&&P[M.id];
+  const rec=p&&p.receitaId&&A.fin?A.fin.receita(p.receitaId):null;
+  const got=rec&&rec.received?Object.keys(rec.received).length:0;
+  return h('div',{class:'subpanel pj-fin'},
+    h('div',{class:'desc-head'},h('span',{class:'sec-label'},'Financeiro'),
+      rec?h('button',{type:'button',class:'btn-mini',onclick:()=>{ closeM(); A.go('financeiro'); }},'Ver no Financeiro'):null),
+    h('div',{class:'fields'},
+      F('Valor total (R$)','valor',vals[0]),F('Parcelas','parcelas',vals[1]),F('1º recebimento','primeiro',vals[2])),
+    calc,
+    h('p',{class:'m-note'},rec?'Ligado à receita "'+(rec.name||'')+'" no Financeiro'+(got?' · '+got+(got===1?' parcela recebida':' parcelas recebidas'):'')+'. As alterações aqui atualizam a receita.'
+      :'Ao salvar, o projeto entra em Financeiro > Receitas com as parcelas, e o sistema passa a lembrar da NF e da cobrança.'));
+}
 function addParsed(p,replace){
   const d=M.draft;
   if(!d.paste.trim()){ toast('Cole as etapas primeiro'); return; }
@@ -490,16 +517,30 @@ function saveInfo(){
   if(!d.nome.trim()){ document.getElementById('pm-nome').focus(); toast('Dê um nome para o projeto'); return; }
   if(!d.clienteId&&!d.cliente){ document.getElementById('pm-cliente').focus(); toast('Escolha o cliente'); return; }
   if(d.inicio&&d.fim&&d.fim<d.inicio){ document.getElementById('pm-fim').focus(); toast('A data final está antes do início'); return; }
+  const valor=+String(d.valor).replace(',','.')||0;
+  if(valor>0&&!d.primeiro){ document.getElementById('pm-primeiro').focus(); toast('Informe a data do 1º recebimento'); return; }
   const base={nome:d.nome.trim(),cliente:d.cliente.trim(),clienteId:d.clienteId||clientIdOf(d.cliente),inicio:d.inicio,fim:d.fim,links:linksOf(d)};
-  if(M.id==='new'){
+  const isNew=M.id==='new';
+  const id=isNew?'p'+newId().slice(1):M.id;
+  const before=isNew?{}:P[id];
+  // Receita ligada no Financeiro: cria na primeira vez, depois mantém atualizada (sem mexer nos recebimentos).
+  let receitaId=before.receitaId||'', finMsg='';
+  if(valor>0&&A.fin){
+    const old=receitaId?A.fin.receita(receitaId):null;
+    if(!old) receitaId=newId();
+    A.fin.saveReceita(receitaId,{...(old||{received:{}}),name:base.nome,clientId:base.clienteId||'',
+      total:Math.round(valor*100)/100,n:Math.max(1,parseInt(d.parcelas)||1),first:d.primeiro,projetoId:id,
+      updatedAt:nowIso(),createdAt:(old&&old.createdAt)||nowIso()});
+    finMsg=old?' · receita atualizada':' · receita lançada no Financeiro';
+  }
+  if(isNew){
     const etapas=parseStages(d.etapasTxt,d.inicio,d.fim);
     if(!base.fim&&etapas.length) base.fim=etapas[etapas.length-1].fim;
-    const id='p'+newId().slice(1);
-    put(id,{...base,status:'ativo',etapas,createdAt:nowIso()});
-    closeM(); toast('Projeto criado'); location.hash='#projetos/'+id;
+    put(id,{...base,receitaId,status:'ativo',etapas,createdAt:nowIso()});
+    closeM(); toast('Projeto criado'+finMsg); location.hash='#projetos/'+id;
   }else{
-    put(M.id,{...P[M.id],...base,status:d.status});
-    closeM(); toast('Projeto salvo');
+    put(id,{...before,...base,receitaId,status:d.status});
+    closeM(); toast('Projeto salvo'+finMsg);
   }
 }
 function saveStages(){
@@ -517,7 +558,7 @@ function saveRemind(){
 }
 function doDelete(){
   const p=P[M.id]; if(!p) return;
-  if(!confirm('Excluir o projeto "'+(p.nome||'Sem nome')+'"? A página do cliente também sai do ar. Isso não pode ser desfeito.')) return;
+  if(!confirm('Excluir o projeto "'+(p.nome||'Sem nome')+'"? A página do cliente também sai do ar'+(p.receitaId?'; a receita no Financeiro continua lá':'')+'. Isso não pode ser desfeito.')) return;
   const id=M.id; closeM(); del(id); toast('Projeto excluído'); location.hash='#projetos';
 }
 
