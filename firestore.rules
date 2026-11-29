@@ -12,15 +12,22 @@ service cloud.firestore {
     // pode CRIAR um envio, mas não pode ler, alterar nem apagar nada.
     match /clientForms/{token} {
       allow create: if token.size() <= 40
-        && request.resource.data.keys().hasOnly(['nome','doc','razao','responsavel','telefone','email','endereco','dataEntrada','enviadoEm'])
-        && request.resource.data.keys().hasAll(['nome','doc','razao','responsavel','telefone','email','endereco','dataEntrada','enviadoEm'])
+        && request.resource.data.keys().hasOnly(['nome','doc','razao','responsavel','telefone','email','endereco','dataEntrada','cep','rua','numero','complemento','bairro','cidade','uf','enviadoEm'])
+        && request.resource.data.keys().hasAll(['nome','doc','razao','responsavel','telefone','email','endereco','dataEntrada','cep','rua','numero','complemento','bairro','cidade','uf','enviadoEm'])
         && request.resource.data.nome is string && request.resource.data.nome.size() > 0 && request.resource.data.nome.size() <= 200
         && request.resource.data.doc is string && request.resource.data.doc.size() <= 30
         && request.resource.data.razao is string && request.resource.data.razao.size() <= 200
         && request.resource.data.responsavel is string && request.resource.data.responsavel.size() <= 200
         && request.resource.data.telefone is string && request.resource.data.telefone.size() <= 30
         && request.resource.data.email is string && request.resource.data.email.size() <= 200
-        && request.resource.data.endereco is string && request.resource.data.endereco.size() <= 300
+        && request.resource.data.endereco is string && request.resource.data.endereco.size() <= 400
+        && request.resource.data.cep is string && request.resource.data.cep.size() <= 9
+        && request.resource.data.rua is string && request.resource.data.rua.size() <= 200
+        && request.resource.data.numero is string && request.resource.data.numero.size() <= 20
+        && request.resource.data.complemento is string && request.resource.data.complemento.size() <= 100
+        && request.resource.data.bairro is string && request.resource.data.bairro.size() <= 100
+        && request.resource.data.cidade is string && request.resource.data.cidade.size() <= 100
+        && request.resource.data.uf is string && request.resource.data.uf.size() <= 2
         && request.resource.data.dataEntrada is string && request.resource.data.dataEntrada.size() <= 10
         && request.resource.data.enviadoEm == request.time;
     }

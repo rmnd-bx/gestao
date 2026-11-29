@@ -440,10 +440,10 @@ function openM(type,id){
   if(type==='receita') draft=src?{...src}:{name:'',clientId:'',total:'',n:1,first:curYM===todayStr().slice(0,7)?todayStr():curYM+'-10',received:{}};
   else if(type==='despesa') draft=src?{...src}:{name:'',amount:'',kind:'mensal',n:2,first:curYM===todayStr().slice(0,7)?todayStr():curYM+'-10',end:'',method:'pix',cardId:Object.keys(S.cartoes)[0]||'',paid:{}};
   else if(type==='cartao') draft=src?{...src}:{name:'',last4:'',dueDay:10,closingDay:3,limit:'',paid:{}};
-  else if(type==='cliente') draft=src?{...src}:{nome:'',doc:'',razao:'',responsavel:'',telefone:'',email:'',endereco:'',dataEntrada:todayStr()};
-  else if(type==='saldo') draft={value:balance()};
+  else if(type==='cliente') draft=src?{...src}:{nome:'',doc:'',razao:'',responsavel:'',telefone:'',email:'',endereco:'',dataEntrada:todayStr(),cep:'',rua:'',numero:'',complemento:'',bairro:'',cidade:'',uf:''};  else if(type==='saldo') draft={value:balance()};
   else if(type==='config') draft={taxRate:cfg.taxRate||0};
   M={type,id:id||null,draft,ym:curYM};
+  lastCep=String(draft&&draft.cep||'').replace(/\D/g,'');
   renderM(true);
 }
 function closeM(){ M=null; document.getElementById('modal-root').replaceChildren(); }
@@ -455,6 +455,30 @@ function selEl(key,opts,onch){
   return s;
 }
 const F=(label,key,el,full)=>h('div',{class:'field'+(full?' full':'')},h('label',{for:'m-'+key},label),el);
+
+/* Endereço: busca pelo CEP (ViaCEP) e texto completo montado a partir dos campos. */
+const UFS=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+function fullAddr(a){
+  return [[a.rua,a.numero].filter(Boolean).join(', ')+(a.complemento?' - '+a.complemento:''),a.bairro,
+    [a.cidade,a.uf].filter(Boolean).join('/'),a.cep?'CEP '+a.cep:''].filter(Boolean).join(', ');
+}
+let lastCep='';
+function cepLookup(el){
+  const dg=el.value.replace(/\D/g,'').slice(0,8);
+  el.value=dg.length>5?dg.slice(0,5)+'-'+dg.slice(5):dg; M.draft.cep=el.value;
+  const hint=document.getElementById('m-cep-hint');
+  if(dg.length!==8||dg===lastCep) return;
+  lastCep=dg; if(hint) hint.textContent='Buscando endereço…';
+  const draft=M.draft;
+  fetch('https://viacep.com.br/ws/'+dg+'/json/').then(r=>r.json()).then(a=>{
+    if(!M||M.draft!==draft) return;
+    if(a.erro){ if(hint) hint.textContent='CEP não encontrado. Preencha manualmente.'; return; }
+    const set=(k,v)=>{ if(!v) return; draft[k]=v; const i=document.getElementById('m-'+k); if(i) i.value=v; };
+    set('rua',a.logradouro); set('bairro',a.bairro); set('cidade',a.localidade); set('uf',a.uf);
+    if(hint) hint.textContent='Endereço encontrado. Confira e informe o número.';
+    document.getElementById(a.logradouro?'m-numero':'m-rua')?.focus();
+  }).catch(()=>{ lastCep=''; if(hint) hint.textContent='Não foi possível buscar o CEP. Preencha manualmente.'; });
+}
 
 function renderM(fresh){
   inModal=true;               // no formulário os valores aparecem sempre, para dar para editar
@@ -561,8 +585,20 @@ function renderModalBody(fresh){
       F('Responsável','responsavel',inp('responsavel','text')),
       F('Telefone (WhatsApp)','telefone',inp('telefone','tel',{placeholder:'(11) 99999-9999'})),
       F('E-mail','email',inp('email','email')),
-      F('Data de entrada','dataEntrada',inp('dataEntrada','date')),
-      F('Endereço','endereco',inp('endereco','text'),true)));
+      F('Data de entrada','dataEntrada',inp('dataEntrada','date'))));
+    const cepIn=inp('cep','text',{inputmode:'numeric',maxlength:'9',placeholder:'00000-000'});
+    cepIn.addEventListener('input',()=>cepLookup(cepIn));
+    body.push(h('span',{class:'sec-label'},'Endereço'),
+      h('div',{class:'fields four'},
+        h('div',{class:'field'},h('label',{for:'m-cep'},'CEP'),cepIn,h('span',{class:'m-note',id:'m-cep-hint'},'Digite o CEP para preencher o endereço.')),
+        h('div',{class:'field'}),
+        F('Rua','rua',inp('rua','text'),true),
+        F('Número','numero',inp('numero','text')),
+        F('Complemento','complemento',inp('complemento','text',{placeholder:'Apto, sala, bloco…'})),
+        F('Bairro','bairro',inp('bairro','text')),
+        F('Cidade','cidade',inp('cidade','text')),
+        F('Estado','uf',selEl('uf',[['','Selecione'],...UFS.map(u=>[u,u])]))));
+    if(d.endereco&&!d.rua) body.push(h('p',{class:'m-note'},'Endereço antigo (texto livre): '+d.endereco));
     if(d.formAt) body.push(h('p',{class:'m-note'},'Dados enviados pelo próprio cliente em '+fmtDate(d.formAt.slice(0,10))+'.'));
     if(!isNew) foot.push(delBtn(()=>{ if(confirm('Excluir o cliente "'+(d.nome||'')+'"?')){ del('clientes',M.id); closeM(); toast('Cliente excluído'); } }));
     foot.push(h('button',{type:'button',class:'btn',onclick:()=>{
@@ -575,7 +611,8 @@ function renderModalBody(fresh){
     foot.push(saveBtn(()=>{
       if(!(d.nome||'').trim()){ focus('m-nome','Informe o nome'); return; }
       const id=isNew?newId():M.id;
-      put('clientes',id,{...d,nome:d.nome.trim(),updatedAt:nowIso(),createdAt:d.createdAt||nowIso()});
+      const addr=fullAddr(d);
+      put('clientes',id,{...d,nome:d.nome.trim(),endereco:addr||d.endereco||'',updatedAt:nowIso(),createdAt:d.createdAt||nowIso()});
       closeM(); toast('Cliente salvo');
     }));
   }
@@ -616,7 +653,7 @@ function focus(id,msg){ const el=document.getElementById(id); if(el) el.focus();
 /* ---------- formulários enviados pelos clientes ---------- */
 // O cliente grava em clientForms/{token}; aqui os dados entram no cadastro e o envio é apagado.
 function absorbForm(token,data){
-  const fields=['nome','doc','razao','responsavel','telefone','email','endereco','dataEntrada'];
+  const fields=['nome','doc','razao','responsavel','telefone','email','endereco','dataEntrada','cep','rua','numero','complemento','bairro','cidade','uf'];
   const clean={}; fields.forEach(k=>{ const v=String(data[k]||'').trim(); if(v) clean[k]=v; });
   let entry=Object.entries(S.clientes).find(([,c])=>c.formToken===token);
   const id=entry?entry[0]:'c_'+token;

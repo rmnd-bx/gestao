@@ -22,7 +22,12 @@ p{margin:0;color:var(--muted);line-height:1.55}
 .f.full{grid-column:1/-1}
 label{font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 input{width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:11px 12px;font-weight:500}
-input:focus{outline:none;border-color:var(--faint)}
+input:focus,select:focus{outline:none;border-color:var(--faint)}
+select{width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:11px 12px;font-weight:500}
+.sep{border-top:1px solid var(--line);padding-top:16px;margin-top:4px}
+.sec{font-size:13px;font-weight:700;color:var(--fg)}
+.hint{font-size:11.5px;color:var(--faint)}
+.hint.err{color:var(--danger)}
 :focus-visible{outline:2px solid #fff;outline-offset:2px}
 button{font:inherit;font-weight:700;font-size:14px;background:#fff;color:#000;border:0;border-radius:8px;padding:13px 18px;cursor:pointer}
 button[disabled]{opacity:.6;cursor:default}
@@ -53,7 +58,15 @@ button[disabled]{opacity:.6;cursor:default}
     <div class="f"><label for="telefone">Telefone (WhatsApp) *</label><input id="telefone" name="telefone" type="tel" required maxlength="30" autocomplete="tel" placeholder="(11) 99999-9999"></div>
     <div class="f"><label for="email">E-mail *</label><input id="email" name="email" type="email" required maxlength="200" autocomplete="email"></div>
     <div class="f"><label for="dataEntrada">Data de entrada</label><input id="dataEntrada" name="dataEntrada" type="date"></div>
-    <div class="f full"><label for="endereco">Endereço</label><input id="endereco" name="endereco" maxlength="300" autocomplete="street-address" placeholder="Rua, número, bairro, cidade/UF, CEP"></div>
+    <div class="f full sep"><span class="sec">Endereço</span></div>
+    <div class="f"><label for="cep">CEP</label><input id="cep" name="cep" maxlength="9" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000"><span class="hint" id="cep-hint">Digite o CEP para preencher o endereço.</span></div>
+    <div class="f"></div>
+    <div class="f full"><label for="rua">Rua</label><input id="rua" name="rua" maxlength="200" autocomplete="address-line1"></div>
+    <div class="f"><label for="numero">Número</label><input id="numero" name="numero" maxlength="20"></div>
+    <div class="f"><label for="complemento">Complemento</label><input id="complemento" name="complemento" maxlength="100" autocomplete="address-line2" placeholder="Apto, sala, bloco…"></div>
+    <div class="f"><label for="bairro">Bairro</label><input id="bairro" name="bairro" maxlength="100"></div>
+    <div class="f"><label for="cidade">Cidade</label><input id="cidade" name="cidade" maxlength="100" autocomplete="address-level2"></div>
+    <div class="f"><label for="uf">Estado</label><select id="uf" name="uf" autocomplete="address-level1"><option value="">Selecione</option></select></div>
     <div class="f full"><button type="submit" id="send">Enviar cadastro</button></div>
     <p class="msg f full" id="msg" role="status"></p>
     <p class="small f full">Seus dados ficam guardados com acesso restrito à equipe da Remind.</p>
@@ -65,7 +78,27 @@ button[disabled]{opacity:.6;cursor:default}
 </main>
 <script>
 (function(){
-  const FIELDS=['nome','doc','razao','responsavel','telefone','email','endereco','dataEntrada'];
+  const FIELDS=['nome','doc','razao','responsavel','telefone','email','dataEntrada','cep','rua','numero','complemento','bairro','cidade','uf'];
+  const UFS=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+  const ufSel=document.getElementById('uf');
+  UFS.forEach(u=>{ const o=document.createElement('option'); o.value=u; o.textContent=u; ufSel.append(o); });
+  // Busca o endereço pelo CEP (ViaCEP) assim que os 8 dígitos são digitados.
+  const cepEl=document.getElementById('cep'), hint=document.getElementById('cep-hint');
+  let lastCep='';
+  cepEl.addEventListener('input',()=>{
+    const dg=cepEl.value.replace(/\D/g,'').slice(0,8);
+    cepEl.value=dg.length>5?dg.slice(0,5)+'-'+dg.slice(5):dg;
+    if(dg.length!==8||dg===lastCep) return;
+    lastCep=dg; hint.className='hint'; hint.textContent='Buscando endereço…';
+    fetch('https://viacep.com.br/ws/'+dg+'/json/').then(r=>r.json()).then(a=>{
+      if(a.erro){ hint.className='hint err'; hint.textContent='CEP não encontrado. Preencha o endereço manualmente.'; return; }
+      const set=(id,v)=>{ if(v) document.getElementById(id).value=v; };
+      set('rua',a.logradouro); set('bairro',a.bairro); set('cidade',a.localidade); set('uf',a.uf);
+      hint.className='hint'; hint.textContent='Endereço encontrado. Confira e informe o número.';
+      document.getElementById(a.logradouro?'numero':'rua').focus();
+    }).catch(()=>{ hint.className='hint err'; hint.textContent='Não foi possível buscar o CEP. Preencha manualmente.'; lastCep=''; });
+  });
+  const fullAddr=a=>[[a.rua,a.numero].filter(Boolean).join(', ')+(a.complemento?' - '+a.complemento:''),a.bairro,[a.cidade,a.uf].filter(Boolean).join('/'),a.cep?'CEP '+a.cep:''].filter(Boolean).join(', ');
   const d=new Date(); document.getElementById('dataEntrada').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   const params=new URLSearchParams(location.search);
   let token=(params.get('t')||'').replace(/[^A-Za-z0-9_-]/g,'').slice(0,40);
@@ -80,6 +113,7 @@ button[disabled]{opacity:.6;cursor:default}
     const miss=['nome','telefone','email'].find(k=>!data[k]);
     if(miss){ msg.className='msg err f full'; msg.textContent='Preencha nome, telefone e e-mail.'; document.getElementById(miss).focus(); return; }
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)){ msg.className='msg err f full'; msg.textContent='Confira o e-mail.'; document.getElementById('email').focus(); return; }
+    data.endereco=fullAddr(data).slice(0,400);
     btn.disabled=true; msg.className='msg f full'; msg.textContent='Enviando…';
     data.enviadoEm=firebase.firestore.FieldValue.serverTimestamp();
     fs.collection('clientForms').doc(token).set(data).then(()=>{
