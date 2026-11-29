@@ -148,6 +148,7 @@ function render(){
     root.replaceChildren(viewClientes());
   }
   if(M) renderM();
+  setTimeout(runAutoTasks,0);   // dados novos podem cair na janela de 3 dias
 }
 
 function tile(label,big,side,opts){
@@ -592,6 +593,65 @@ function absorbForm(token,data){
   toast('Novo cadastro recebido: '+(clean.nome||'cliente'));
 }
 
+/* ---------- tarefas automáticas no TO-DO ---------- */
+// 3 dias antes de um recebimento: "Solicitar e enviar NF · cliente".
+// 3 dias antes de um pagamento (ou vencimento da fatura do cartão): "Pagamento da conta · despesa".
+// A tarefa vence na própria data. Cada uma é criada uma vez só (fica anotada em meta/financeiro.autoTasks),
+// então, se alguém excluir a tarefa no TO-DO, ela não volta.
+const LEAD=3;
+let tasksOk=false, autoBusy=false;
+function taskStatus(due){ return due<=todayStr()?'hoje':'semana'; }   // sempre vence em até 3 dias
+function inWindow(date){ const t=todayStr(); return date>=t&&date<=ymd(new Date(Date.now()+LEAD*864e5)); }
+let allLoaded=false;   // só roda com tudo do servidor carregado, para não recriar o que já foi feito
+function runAutoTasks(){
+  if(!allLoaded||!tasksOk||autoBusy) return;
+  autoBusy=true;
+  try{
+    const tasks=A.getTasks();
+    const done={...(cfg.autoTasks||{})};
+    const made=[];
+    const want=(id,due,data,log)=>{
+      if(done[id]||tasks[id]) return;
+      A.addTask(id,{...data,due,status:taskStatus(due),owner:'Danilo'},log);
+      done[id]=todayStr(); made.push(data.title);
+    };
+    const yms=[todayStr().slice(0,7),ymAdd(todayStr().slice(0,7),1)];
+    for(const ym of yms){
+      for(const [id,r] of Object.entries(S.receitas)){
+        const o=recOcc(r,ym); if(!o||o.got||!inWindow(o.date)) continue;
+        const cl=S.clientes[r.clientId];
+        const who=(cl&&(cl.nome||cl.razao))||r.name||'cliente';
+        want('auto_nf_'+id+'_'+o.k,o.date,{title:'Solicitar e enviar NF · '+who,
+          description:'Projeto: '+(r.name||'')+'\nParcela '+(o.k+1)+'/'+o.n+' de '+brl(o.val)+'\nRecebimento em '+fmtDate(o.date)+'.\n\nCriada automaticamente pelo Financeiro.'},'Criada pelo Financeiro (NF)');
+      }
+      for(const [id,d] of Object.entries(S.despesas)){
+        if(d.method==='cartao') continue;           // itens do cartão são pagos pela fatura
+        const o=desOcc(d,ym); if(!o||o.got||!inWindow(o.date)) continue;
+        want('auto_pg_'+id+'_'+o.k,o.date,{title:'Pagamento da conta · '+(d.name||'despesa'),
+          description:'Valor: '+brl(o.val)+'\nVencimento: '+fmtDate(o.date)+'\nForma: '+(METHODS[d.method]||'—')+'.\n\nCriada automaticamente pelo Financeiro.'},'Criada pelo Financeiro (pagamento)');
+      }
+      for(const cid of Object.keys(S.cartoes)){
+        const inv=invoice(cid,ym); if(!inv||!inv.total||inv.got||!inWindow(inv.due)) continue;
+        const c=inv.c;
+        want('auto_pg_card_'+cid+'_'+ym,inv.due,{title:'Pagamento da conta · Fatura '+(c.name||'cartão')+(c.last4?' •••• '+c.last4:''),
+          description:'Total da fatura: '+brl(inv.total)+' ('+inv.items.length+' itens)\nVencimento: '+fmtDate(inv.due)+'.\n\nCriada automaticamente pelo Financeiro.'},'Criada pelo Financeiro (fatura)');
+      }
+    }
+    if(made.length){
+      // guarda só os últimos 90 dias de registros
+      const cut=ymd(new Date(Date.now()-90*864e5));
+      for(const k in done) if(done[k]<cut) delete done[k];
+      putCfg({autoTasks:done});
+      toast(made.length===1?'Tarefa criada no TO-DO: '+made[0]:made.length+' tarefas criadas no TO-DO');
+    }
+  }finally{ autoBusy=false; }
+}
+function scheduleAutoTasks(){
+  const now=new Date(), next=new Date(now); next.setHours(24,0,20,0);
+  setTimeout(()=>{ runAutoTasks(); scheduleAutoTasks(); },next-now);
+}
+A.tasksReady.then(()=>{ tasksOk=true; runAutoTasks(); scheduleAutoTasks(); });
+
 /* ---------- ligação com o banco ---------- */
 document.querySelectorAll('#fin-tabs button').forEach(b=>b.addEventListener('click',()=>{ tab=b.dataset.t; try{ localStorage.setItem('remind-fin-tab',tab); }catch(e){} render(); }));
 try{ const t=localStorage.getItem('remind-fin-tab'); if(['geral','receitas','clientes'].includes(t)) tab=t; }catch(e){}
@@ -603,17 +663,18 @@ A.whenDb.then(db=>{
   const note=document.getElementById('fin-note');
   if(!db){
     try{ const x=JSON.parse(localStorage.getItem(LKEY)||'{}'); for(const k in S) S[k]=x[k]||{}; if(x.cfg) cfg={...cfg,...x.cfg}; }catch(e){}
-    loaded=true; note.textContent='Salvando só neste navegador'; render(); return;
+    loaded=true; allLoaded=true; note.textContent='Salvando só neste navegador'; render(); return;
   }
-  const pending=new Set(Object.keys(COLS));
+  const pending=new Set([...Object.keys(COLS),'meta']);
+  const markLoaded=k=>{ if(!pending.delete(k)) return; if(!pending.size){ note.textContent=''; allLoaded=true; } };
   for(const [kind,col] of Object.entries(COLS)){
     db.collection(col).onSnapshot(snap=>{
       const next={}; snap.docs.forEach(d=>{ next[d.id]=d.data(); }); S[kind]=next;
-      if(!snap.metadata.fromCache){ pending.delete(kind); if(!pending.size) note.textContent=''; }
+      if(!snap.metadata.fromCache) markLoaded(kind);
       loaded=true; render();
     },()=>{ note.textContent='Não foi possível carregar o financeiro'; });
   }
-  db.doc('meta/financeiro').onSnapshot(s=>{ if(s.exists) cfg={...cfg,...s.data()}; loaded=true; render(); },()=>{});
+  db.doc('meta/financeiro').onSnapshot(s=>{ if(s.exists) cfg={...cfg,...s.data()}; if(!s.metadata.fromCache) markLoaded('meta'); loaded=true; render(); },()=>{});
   // Espera os clientes carregarem antes de juntar os envios, para não duplicar.
   let forms=[];
   const flush=()=>{ if(pending.has('clientes')) return; const f=forms; forms=[]; f.forEach(([id,data])=>absorbForm(id,data)); };

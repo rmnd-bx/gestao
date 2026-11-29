@@ -928,7 +928,10 @@ let currentView=null;
 const VIEWS=['todo','editorial','financeiro'];
 // Ponte para os módulos em arquivos separados (financeiro.js).
 let setDb; const whenDb=new Promise(r=>{ setDb=r; });
-window.APP={h,ymd,todayStr,fmtDate,fmtStamp,toast,avatar,ICON,newId,PEOPLE,whenDb,onLeave:[],go:v=>go(v)};
+let setTasksReady; const tasksReady=new Promise(r=>{ setTasksReady=r; });
+window.APP={h,ymd,todayStr,fmtDate,fmtStamp,toast,avatar,ICON,newId,PEOPLE,whenDb,onLeave:[],go:v=>go(v),
+  tasksReady,getTasks:()=>tasks,weekEndStr,
+  addTask:(id,data,log)=>persist(id,withLog({blockReason:'',createdAt:new Date().toISOString(),...data},log))};
 function go(view){
   if(!VIEWS.includes(view)) view='todo';
   if(location.hash!=='#'+view) history.replaceState(null,'','#'+view);
@@ -954,7 +957,7 @@ render();
   let store=null;
   try{ store=window.claude&&window.claude.use?await window.claude.use('db'):null; }catch(e){ store=null; }
   if(!store){
-    loadLocal(); setNote('Salvando só neste navegador'); render(); runAuto(); scheduleMidnight();
+    loadLocal(); setNote('Salvando só neste navegador'); render(); runAuto(); scheduleMidnight(); setTasksReady();
     try{ posts=JSON.parse(localStorage.getItem(EKEY)||'{}')||{}; }catch(e){ posts={}; }
     document.getElementById('ed-note').textContent='Salvando só neste navegador'; renderEd();
     setDb(null);
@@ -969,7 +972,7 @@ render();
     tasks=next;
     if(!snap.metadata.fromCache){ clearTimeout(timer); setNote(''); }
     render();
-    if(!snap.metadata.fromCache&&!autoStarted){ autoStarted=true; runAuto(); scheduleMidnight(); }
+    if(!snap.metadata.fromCache&&!autoStarted){ autoStarted=true; runAuto(); scheduleMidnight(); setTasksReady(); }
   },err=>{
     clearTimeout(timer);
     setNote(err&&err.code==='revoked'?'Acesso encerrado':'Não foi possível carregar as tarefas');
