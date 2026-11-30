@@ -69,7 +69,7 @@ label.pj-step:hover{background:var(--card)}
 .tl-bar.late,.tl-k.late{background:var(--danger)}
 .tl-bar.next,.tl-k.next{background:#4a4b52}
 .tl-nodate{font-size:11px;color:var(--faint);padding-left:8px;line-height:24px}
-.tl-legend{margin-top:auto;padding-top:8px;display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;font-weight:600;color:var(--muted)}
+.tl-legend{margin-top:auto;padding-top:28px;display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;font-weight:600;color:var(--muted)}
 .tl-legend span{display:inline-flex;align-items:center;gap:6px}
 .tl-k{width:10px;height:10px;border-radius:3px;display:inline-block}
 
