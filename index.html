@@ -92,7 +92,7 @@ button{cursor:pointer}
 .empty-col{font-size:12px;color:var(--faint);text-align:center;padding:18px 8px;line-height:1.5}
 
 /* Card */
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:0 1px 0 rgba(255,255,255,.02) inset,0 6px 16px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:12px;cursor:grab;text-align:left;width:100%;transition:border-color .15s,transform .15s}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:12px;cursor:grab;text-align:left;width:100%;transition:border-color .15s,transform .15s}
 .card:hover{border-color:#3a3b41}
 .card-foot{border-top:1px solid var(--line);padding-top:12px}
 .badge{border-radius:6px}
@@ -110,7 +110,9 @@ button{cursor:pointer}
 .card-foot svg{width:14px;height:14px}
 .card-foot .late{color:var(--danger);font-weight:600}
 .card.card-late{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger) inset}
-.card-foot .avatar{margin-left:auto}
+.card-foot .avatar,.card-foot .avatars{margin-left:auto}
+.avatars{display:inline-flex;flex:none}
+.avatars .avatar+.avatar{margin-left:-8px;box-shadow:0 0 0 2px var(--card)}
 .avatar{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;color:#000;flex:none}
 .avatar.Danilo{background:var(--p-danilo)}
 .avatar.Vick{background:var(--p-vick)}
@@ -159,7 +161,7 @@ textarea.input{resize:vertical;min-height:96px;line-height:1.55}
 .history li{display:flex;gap:10px;font-size:12px;color:var(--muted);line-height:1.45}
 .history time{flex:none;color:var(--faint);font-variant-numeric:tabular-nums;min-width:92px}
 .card-foot .c-count{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
-.card-foot .c-count+.avatar{margin-left:6px}
+.card-foot .c-count+.avatar,.card-foot .c-count+.avatars{margin-left:6px}
 .comments{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px;max-height:280px;overflow-y:auto}
 .comment{display:flex;gap:10px;align-items:flex-start}
 .c-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}
@@ -479,6 +481,12 @@ function fmtStamp(iso){ const d=new Date(iso); return String(d.getDate()).padSta
 const other=p=>p==='Danilo'?'Vick':'Danilo';
 const validOwner=p=>PEOPLE.includes(p)?p:'Danilo';
 function avatar(p){ p=validOwner(p); return h('span',{class:'avatar '+p,title:p},p[0]); }
+/* Tarefas aceitam dois responsáveis: owner='Ambos'. */
+const BOTH='Ambos';
+const taskOwner=p=>p===BOTH?BOTH:validOwner(p);
+const ownersOf=p=>p===BOTH?PEOPLE.slice():[validOwner(p)];
+const ownerLabel=p=>p===BOTH?PEOPLE.join(' e '):validOwner(p);
+function avatars(p){ return p===BOTH?h('span',{class:'avatars',title:ownerLabel(p)},PEOPLE.map(x=>avatar(x))):avatar(p); }
 function toast(msg){ const t=h('div',{class:'toast',role:'status'},msg); document.body.append(t); setTimeout(()=>t.remove(),2200); }
 function setNote(s){ document.getElementById('status-note').textContent=s; }
 
@@ -503,7 +511,7 @@ function withLog(t,text){ const hist=(t.history||[]).slice(-40); hist.push({at:n
 
 /* ---------- board ---------- */
 function visible(){
-  return Object.entries(tasks).filter(([,t])=>filter==='todos'||t.owner===filter);
+  return Object.entries(tasks).filter(([,t])=>filter==='todos'||ownersOf(t.owner).includes(filter));
 }
 function sortTasks(a,b){
   const da=a[1].due||'9999', dbb=b[1].due||'9999';
@@ -548,7 +556,7 @@ function cardEl(id,t){
     bs.length?h('div',{class:'badges'},bs):null,
     h('div',{class:'card-foot'},h('span',{html:ICON.cal,'aria-hidden':'true',style:'display:flex'}),h('span',{class:late?'late':null},fmtDate(t.due)+(late?' · atrasada':'')),
       ncom?h('span',{class:'c-count',title:ncom+' comentário(s)'},h('span',{html:ICON.chat,'aria-hidden':'true',style:'display:flex'}),ncom):null,
-      avatar(t.owner))
+      avatars(t.owner))
   );
   c.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',id);e.dataTransfer.effectAllowed='move';c.classList.add('dragging');});
   c.addEventListener('dragend',()=>c.classList.remove('dragging'));
@@ -573,7 +581,7 @@ function renderModal(fresh){
   // keep in-progress edits when re-rendering from a snapshot
   let vals;
   if(!fresh&&document.getElementById('f-title')) vals=formValues();
-  else vals=isNew?{title:'',due:'',owner:filter==='Vick'?'Vick':'Danilo',status:newStatus,description:''}:{title:t.title||'',due:t.due||'',owner:validOwner(t.owner),status:t.status||'backlog',description:t.description||''};
+  else vals=isNew?{title:'',due:'',owner:filter==='Vick'?'Vick':'Danilo',status:newStatus,description:''}:{title:t.title||'',due:t.due||'',owner:taskOwner(t.owner),status:t.status||'backlog',description:t.description||''};
   const subText=document.getElementById('f-sub')?.value||'';
   const subSel=document.getElementById('f-author')?.value;
   const focusId=document.activeElement&&document.activeElement.id;
@@ -581,7 +589,7 @@ function renderModal(fresh){
   const sel=(id,opts,val)=>h('select',{class:'input',id},opts.map(o=>h('option',{value:o.v,selected:o.v===val?'selected':null},o.l)));
   const fields=h('div',{class:'fields'},
     h('div',{class:'field'},h('label',{for:'f-due'},'Data de entrega'),h('input',{class:'input',type:'date',id:'f-due',value:vals.due})),
-    h('div',{class:'field'},h('label',{for:'f-owner'},'Responsável'),sel('f-owner',PEOPLE.map(p=>({v:p,l:p})),vals.owner)),
+    h('div',{class:'field'},h('label',{for:'f-owner'},'Responsável'),sel('f-owner',PEOPLE.map(p=>({v:p,l:p})).concat({v:BOTH,l:ownerLabel(BOTH)}),vals.owner)),
     h('div',{class:'field'},h('label',{for:'f-status'},'Etapa'),sel('f-status',COLS.map(c=>({v:c.id,l:c.name})),vals.status))
   );
   const desc=(isNew||editingDesc)
@@ -606,7 +614,7 @@ function renderModal(fresh){
             h('div',{class:'c-meta'},h('strong',null,validOwner(c.author)),h('time',null,fmtStamp(c.at)),KIND[c.kind]?h('span',{class:'c-kind '+c.kind},KIND[c.kind]):null),
             h('p',null,c.text||'')))))
       : h('p',{class:'c-empty'},'Nenhum comentário ainda.');
-    const author=subSel||lastAuthor()||vals.owner;
+    const author=subSel||lastAuthor()||ownersOf(vals.owner)[0];
     const composer=h('div',{class:'subpanel composer'},
       h('div',{class:'field'},h('label',{for:'f-sub'},'Novo comentário'),
         h('textarea',{class:'input',id:'f-sub',placeholder:'O que você fez, ou o que precisa para seguir? É salvo junto com a tarefa.'},subText)),
@@ -642,7 +650,7 @@ function doCreate(){
   const v=formValues();
   if(!v.title){ document.getElementById('f-title').focus(); toast('Dê um nome para a tarefa'); return; }
   const id=newId();
-  persist(id,withLog({...v,approval:null,blockReason:'',createdAt:new Date().toISOString()},'Criada por '+v.owner));
+  persist(id,withLog({...v,approval:null,blockReason:'',createdAt:new Date().toISOString()},'Criada por '+ownerLabel(v.owner)));
   closeModal(); toast('Tarefa criada');
 }
 function doSave(){
