@@ -558,8 +558,13 @@ function saveRemind(){
 }
 function doDelete(){
   const p=P[M.id]; if(!p) return;
-  if(!confirm('Excluir o projeto "'+(p.nome||'Sem nome')+'"? A página do cliente também sai do ar'+(p.receitaId?'; a receita no Financeiro continua lá':'')+'. Isso não pode ser desfeito.')) return;
-  const id=M.id; closeM(); del(id); toast('Projeto excluído'); location.hash='#projetos';
+  const rec=p.receitaId&&A.fin?A.fin.receita(p.receitaId):null;
+  const got=rec&&rec.received?Object.keys(rec.received).length:0;
+  const finTxt=rec?' A receita dele no Financeiro também será excluída'+(got?', inclusive '+got+(got===1?' parcela já marcada como recebida':' parcelas já marcadas como recebidas'):'')+'.':'';
+  if(!confirm('Excluir o projeto "'+(p.nome||'Sem nome')+'"? A página do cliente sai do ar.'+finTxt+' Isso não pode ser desfeito.')) return;
+  const id=M.id; closeM(); del(id);
+  const n=A.fin?A.fin.removeProjeto(id,p.receitaId):0;
+  toast(n?'Projeto e receita excluídos':'Projeto excluído'); location.hash='#projetos';
 }
 
 /* ---------- ligação ---------- */

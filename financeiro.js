@@ -729,7 +729,12 @@ try{ const t=localStorage.getItem('remind-fin-tab'); if(['geral','receitas','cli
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&M) closeM(); });
 A.onLeave.push(()=>{ M=null; });
 // Usado pelo módulo Projetos: lê e grava a receita ligada a um projeto.
-A.fin={receita:id=>S.receitas[id]||null,saveReceita:(id,data)=>put('receitas',id,data),loaded:()=>loaded};
+A.fin={receita:id=>S.receitas[id]||null,saveReceita:(id,data)=>put('receitas',id,data),loaded:()=>loaded,
+  // Apaga as receitas de um projeto excluído (a ligada por id e qualquer outra marcada com o projeto).
+  removeProjeto:(projetoId,receitaId)=>{
+    const ids=Object.keys(S.receitas).filter(k=>k===receitaId||S.receitas[k].projetoId===projetoId);
+    ids.forEach(k=>del('receitas',k)); return ids.length;
+  }};
 // Usado pelo módulo Projetos: abre o cadastro de cliente na aba Clientes.
 A.openCliente=()=>{ tab='clientes'; try{ localStorage.setItem('remind-fin-tab',tab); }catch(e){} render(); openM('cliente','new'); };
 
