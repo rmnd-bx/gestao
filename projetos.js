@@ -199,7 +199,7 @@ function page(p,cfg,opt){
     bar(IC.wa,'WhatsApp Vick',personWa(cfg,'waVick','Vick',p),'Mandar mensagem',editRemind),
     bar(IC.mail,'E-mail Vick','mailto:vick@rmnd.com.br','vick@rmnd.com.br'),
     bar(IC.wa,'WhatsApp Danilo',personWa(cfg,'waDan','Danilo',p),'Mandar mensagem',editRemind),
-    bar(IC.mail,'E-mail Danilo','mailto:dan@rmnd.com.br','dan@rmnd.com.br')],ed,'pj-bars grid2');
+    bar(IC.mail,'E-mail Danilo','mailto:dan@rmnd.com.br','dan@rmnd.com.br')],ed,'pj-bars');
   const mais=tileGroup('Mais sobre a REMIND®',btn('Editar',opt.onEditRemind),[
     bar(IC.globe,'Site',safeUrl(cfg.site),'',editRemind),
     bar(IC.book,'Biblioteca',safeUrl(cfg.biblioteca),'',editRemind),
