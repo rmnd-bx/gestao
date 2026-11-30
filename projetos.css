@@ -136,7 +136,7 @@ label.pj-step:hover{background:var(--card)}
 .pj-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap)}
 .pj-duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);align-items:start}
 .pj-bars{display:flex;flex-direction:column;gap:calc(var(--gap)*.6)}
-.pj-bar{position:relative;background:var(--panel);border-radius:12px;min-height:84px;padding:16px 56px;display:flex;align-items:center;justify-content:center;gap:14px;text-align:left;color:var(--fg);text-decoration:none;border:1px solid transparent;font:inherit;min-width:0;transition:background .15s,border-color .15s}
+.pj-bar{position:relative;background:var(--panel);border-radius:12px;min-height:84px;padding:16px 56px 16px 22px;display:flex;align-items:center;justify-content:flex-start;gap:14px;text-align:left;color:var(--fg);text-decoration:none;border:1px solid transparent;font:inherit;min-width:0;transition:background .15s,border-color .15s}
 a.pj-bar:hover{background:#1d1e22;border-color:var(--line)}
 .pj-bar .ic{width:36px;height:36px;border-radius:10px;background:var(--card);display:grid;place-items:center;flex:none;color:var(--white)}
 .pj-bar .ic svg{width:17px;height:17px}
