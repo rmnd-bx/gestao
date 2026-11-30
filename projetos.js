@@ -35,15 +35,11 @@ const hostOf=u=>{ try{ const x=new URL(u); return (x.hostname.replace(/^www\./,'
 function phoneDigits(p){ let d=String(p||'').replace(/\D/g,''); if(d.length===10||d.length===11) d='55'+d; return d; }
 function instaUrl(v){ v=String(v||'').trim(); if(!v) return ''; if(/^@?[\w.]+$/.test(v)) return 'https://instagram.com/'+v.replace(/^@/,''); return safeUrl(v); }
 
-const EMAILS=[['contato@rmnd.com.br','Contato geral'],['vick@rmnd.com.br','Vick'],['dan@rmnd.com.br','Danilo']];
-const DEFAULT_CFG={whatsapp:'',site:'https://rmnd.com.br',biblioteca:'',insta:'',playlist:''};
+const EMAILS=['contato@rmnd.com.br','vick@rmnd.com.br','dan@rmnd.com.br'];
+const DEFAULT_CFG={whatsapp:'',waVick:'',waDan:'',site:'https://rmnd.com.br',biblioteca:'',insta:'',playlist:''};
 const STATE_L={done:'Concluída',now:'Em andamento',late:'Atrasada',next:'A fazer'};
 function stageState(s,today){ if(s.done) return 'done'; if(s.fim&&s.fim<today) return 'late'; if(s.ini&&s.ini<=today) return 'now'; return 'next'; }
 const progressOf=p=>{ const e=p.etapas||[]; return e.length?e.filter(x=>x.done).length/e.length:0; };
-function waLink(cfg,p){
-  const d=phoneDigits(cfg.whatsapp); if(!d) return '';
-  return 'https://wa.me/'+d+'?text='+encodeURIComponent('Olá, Remind! Tudo bem? Quero falar sobre o projeto '+(p.nome||'')+'.');
-}
 
 const SV=p=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
 const IC={
@@ -77,22 +73,6 @@ function ring(ratio,sm){
     h('span',{class:'pj-ring-v'},Math.round(ratio*100)+'%'));
 }
 const fact=(l,v)=>h('div',{class:'pj-fact'},h('span',null,l),h('strong',null,v));
-function section(title,btn,body,cls){
-  return h('section',{class:'pj-box'+(cls?' '+cls:'')},h('div',{class:'pj-box-head'},h('h3',null,title),btn||null),body);
-}
-function linkRow(icon,label,url,sub,onMissing){
-  if(!url) return onMissing?h('button',{type:'button',class:'pj-link missing',onclick:onMissing},
-    h('span',{class:'ic',html:icon}),h('span',{class:'pj-link-t'},h('strong',null,label),h('small',null,'Adicionar link')),h('span',{class:'go',html:IC.plus})):null;
-  const mail=url.startsWith('mailto:');
-  return h('a',{class:'pj-link',href:url,target:mail?null:'_blank',rel:'noopener noreferrer'},
-    h('span',{class:'ic',html:icon}),h('span',{class:'pj-link-t'},h('strong',null,label),h('small',null,sub||hostOf(url))),
-    h('span',{class:'go',html:IC.out}));
-}
-function linkBox(title,btn,rows,ed){
-  const r=rows.filter(Boolean);
-  if(!r.length&&!ed) return null;
-  return section(title,btn,h('div',{class:'pj-links'},r));
-}
 
 function timeline(p){
   const st=p.etapas||[], today=todayStr();
@@ -133,7 +113,24 @@ function timeline(p){
     h('div',{class:'legend tl-legend'},['done','now','late','next'].map(k=>h('span',null,h('i',{class:'tl-k '+k}),STATE_L[k]))));
 }
 
-/* Página completa do projeto. opt.editable liga os botões de edição (uso interno). */
+/* Página completa do projeto (estrutura do Figma "Site-RMND"). opt.editable liga os botões de edição (uso interno). */
+let tabSel=(()=>{ try{ return localStorage.getItem('remind-pj-tab')||'tl'; }catch(e){ return 'tl'; } })();
+function tile(icon,label,url,sub,onMissing){
+  if(!url) return onMissing?h('button',{type:'button',class:'pj-tile missing',onclick:onMissing},
+    h('span',{class:'ic',html:IC.plus}),h('strong',null,label),h('small',null,'Adicionar link')):null;
+  const mail=url.startsWith('mailto:');
+  return h('a',{class:'pj-tile',href:url,target:mail?null:'_blank',rel:'noopener noreferrer'},
+    h('span',{class:'ic',html:icon}),h('strong',null,label),h('small',null,sub||hostOf(url)),h('span',{class:'go',html:IC.out}));
+}
+function tileGroup(title,btn,tiles,ed){
+  const t=tiles.filter(Boolean);
+  if(!t.length&&!ed) return null;
+  return h('section',{class:'pj-group'},h('div',{class:'pj-group-head'},h('h3',null,title),btn||null),h('div',{class:'pj-tiles'},t));
+}
+function personWa(cfg,key,name,p){
+  const d=phoneDigits(cfg[key])||phoneDigits(cfg.whatsapp); if(!d) return '';
+  return 'https://wa.me/'+d+'?text='+encodeURIComponent('Olá, '+name+'! Tudo bem? Quero falar sobre o projeto '+(p.nome||'')+'.');
+}
 function page(p,cfg,opt){
   opt=opt||{}; cfg={...DEFAULT_CFG,...(cfg||{})};
   const ed=!!opt.editable, L=p.links||{}, st=p.etapas||[], today=todayStr();
@@ -141,17 +138,21 @@ function page(p,cfg,opt){
   const miss=fn=>ed?fn:null;
   const done=st.filter(s=>s.done).length;
   const cur=st.find(s=>!s.done);
+  const late=st.filter(s=>stageState(s,today)==='late').length;
 
-  const hero=h('section',{class:'pj-hero'},
-    h('div',{class:'pj-hero-main'},
+  const top=h('div',{class:'pj-top'},
+    h('section',{class:'pj-hero'},
       h('span',{class:'pj-label'},p.cliente||'Cliente'),
       h('h2',null,p.nome||'Projeto'),
       h('div',{class:'pj-facts'},
         fact('Início',fmtDate(p.inicio)),
         fact('Final estimado',fmtDate(p.fim)),
-        fact('Etapas',done+' de '+st.length),
         st.length?fact('Etapa atual',cur?cur.nome:'Projeto concluído'):null)),
-    h('div',{class:'pj-hero-ring'},ring(progressOf(p)),h('span',{class:'pj-label'},'Progresso')));
+    h('section',{class:'pj-prog'},
+      h('span',{class:'pj-label'},'Progresso'),
+      ring(progressOf(p)),
+      h('span',{class:'pj-prog-t'},done+' de '+st.length+' etapas concluídas'),
+      late?h('span',{class:'pj-tag late'},late===1?'1 etapa atrasada':late+' etapas atrasadas'):null));
 
   const steps=st.length
     ? h('ul',{class:'pj-steps'},st.map(s=>{
@@ -163,32 +164,43 @@ function page(p,cfg,opt){
           h('span',{class:'pj-step-t'},h('span',{class:'nm'},s.nome),h('small',null,s.ini||s.fim?fmtShort(s.ini)+' a '+fmtShort(s.fim):'Sem data')),
           state==='late'||state==='now'?h('span',{class:'pj-tag '+state},STATE_L[state]):null));
       }))
-    : h('p',{class:'pj-muted'},ed?'Nenhuma etapa ainda. Em "Editar etapas" você cola a lista da proposta.':'As etapas do projeto aparecem aqui em breve.');
+    : h('p',{class:'pj-muted'},ed?'Nenhuma etapa ainda. Em "Editar etapas" você importa da proposta ou cola a lista.':'As etapas do projeto aparecem aqui em breve.');
 
-  const stages=h('div',{class:'pj-grid stages grow'},
-    section('Etapas do projeto',btn('Editar etapas',opt.onEditStages),steps),
-    section('Cronograma',null,timeline(p),'tl-box'));
+  // Cronograma e etapas no mesmo quadro, separados por abas.
+  const uid='pjt'+Math.random().toString(36).slice(2,7);
+  const panes={tl:h('div',{class:'pj-pane',id:uid+'-tl',role:'tabpanel','aria-labelledby':uid+'-btl'},timeline(p)),
+               st:h('div',{class:'pj-pane',id:uid+'-st',role:'tabpanel','aria-labelledby':uid+'-bst'},steps)};
+  const tabs={};
+  const pick=k=>{ tabSel=k; try{ localStorage.setItem('remind-pj-tab',k); }catch(e){}
+    for(const x in panes){ panes[x].hidden=x!==k; tabs[x].setAttribute('aria-selected',String(x===k)); tabs[x].tabIndex=x===k?0:-1; } };
+  const mk=(k,label)=>{ tabs[k]=h('button',{type:'button',class:'pj-tab',role:'tab',id:uid+'-b'+k,'aria-controls':uid+'-'+k,onclick:()=>pick(k),
+      onkeydown:e=>{ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){ const o=k==='tl'?'st':'tl'; pick(o); tabs[o].focus(); e.preventDefault(); } }},label); return tabs[k]; };
+  const board=h('section',{class:'pj-group'},
+    h('div',{class:'pj-group-head'},h('h3',null,'Cronograma')),
+    h('div',{class:'pj-board'},
+      h('div',{class:'pj-tabs'},h('div',{class:'pj-tablist',role:'tablist','aria-label':'Cronograma e etapas'},
+        mk('tl','Cronograma'),mk('st','Etapas ('+done+'/'+st.length+')')),btn('Editar etapas',opt.onEditStages)),
+      panes.tl,panes.st));
+  pick(tabSel in panes?tabSel:'tl');
 
   const editInfo=miss(opt.onEditInfo), editRemind=miss(opt.onEditRemind);
-  const links=h('div',{class:'pj-grid links'},
-    linkBox('Links úteis',btn('Editar',opt.onEditInfo),[
-      linkRow(IC.board,'Mesa digital do projeto (Miro)',safeUrl(L.miro),'',editInfo),
-      linkRow(IC.wa,'WhatsApp da Remind',waLink(cfg,p),cfg.whatsapp?'Mandar mensagem':'',editRemind),
-      ...EMAILS.map(([e,l])=>linkRow(IC.mail,l,'mailto:'+e,e))
-    ],ed),
-    linkBox('Links administrativos',btn('Editar',opt.onEditInfo),[
-      linkRow(IC.file,'Proposta',safeUrl(L.proposta),'',editInfo),
-      linkRow(IC.sign,'Contrato',safeUrl(L.contrato),'',editInfo),
-      linkRow(IC.group,'Grupo do projeto no WhatsApp',safeUrl(L.grupo),'Entrar no grupo',editInfo)
-    ],ed),
-    linkBox('Mais sobre a REMIND',btn('Editar',opt.onEditRemind),[
-      linkRow(IC.globe,'Site',safeUrl(cfg.site),'',editRemind),
-      linkRow(IC.book,'Biblioteca REMIND',safeUrl(cfg.biblioteca),'',editRemind),
-      linkRow(IC.insta,'Instagram da REMIND',instaUrl(cfg.insta),'',editRemind),
-      linkRow(IC.music,'Playlist da REMIND',safeUrl(cfg.playlist),'Spotify',editRemind)
-    ],ed));
+  const links=tileGroup('Links importantes',btn('Editar',opt.onEditInfo),[
+    tile(IC.board,'Mesa digital',safeUrl(L.miro),'Miro do projeto',editInfo),
+    tile(IC.group,'Grupo do projeto no WhatsApp',safeUrl(L.grupo),'Entrar no grupo',editInfo),
+    tile(IC.file,'Proposta comercial',safeUrl(L.proposta),'Abrir proposta',editInfo),
+    tile(IC.sign,'Contrato',safeUrl(L.contrato),'Abrir contrato',editInfo)],ed);
+  const contato=tileGroup('Contato',btn('Editar',opt.onEditRemind),[
+    tile(IC.wa,'WhatsApp Vick',personWa(cfg,'waVick','Vick',p),'Mandar mensagem',editRemind),
+    tile(IC.mail,'E-mail Vick','mailto:vick@rmnd.com.br','vick@rmnd.com.br'),
+    tile(IC.wa,'WhatsApp Danilo',personWa(cfg,'waDan','Danilo',p),'Mandar mensagem',editRemind),
+    tile(IC.mail,'E-mail Danilo','mailto:dan@rmnd.com.br','dan@rmnd.com.br')],ed);
+  const mais=tileGroup('Mais sobre a REMIND',btn('Editar',opt.onEditRemind),[
+    tile(IC.globe,'Site',safeUrl(cfg.site),'',editRemind),
+    tile(IC.book,'Biblioteca',safeUrl(cfg.biblioteca),'',editRemind),
+    tile(IC.insta,'Instagram',instaUrl(cfg.insta),'',editRemind),
+    tile(IC.music,'Playlist',safeUrl(cfg.playlist),'Spotify',editRemind)],ed);
 
-  return h('div',{class:'pj-page fill'},hero,stages,links);
+  return h('div',{class:'pj-page fill'},top,board,links,contato,mais);
 }
 
 window.PROJ_VIEW={page};
@@ -469,13 +481,16 @@ function renderM(fresh){
     body=h('div',{class:'m-body'},
       h('p',{class:'m-note'},'Estes links aparecem em todos os projetos, inclusive na página do cliente.'),
       h('div',{class:'fields two'},
-        F('WhatsApp da Remind (número)','whatsapp',inp(d,'whatsapp',{type:'tel',placeholder:'(11) 99999-9999'})),
+        F('WhatsApp da Vick','waVick',inp(d,'waVick',{type:'tel',placeholder:'(11) 99999-9999'})),
+        F('WhatsApp do Danilo','waDan',inp(d,'waDan',{type:'tel',placeholder:'(11) 99999-9999'}))),
+      h('div',{class:'fields two'},
+        F('WhatsApp da Remind (usado se o pessoal estiver vazio)','whatsapp',inp(d,'whatsapp',{type:'tel',placeholder:'(11) 99999-9999'})),
         F('Site','site',inp(d,'site',{type:'url',placeholder:'https://rmnd.com.br'}))),
       h('div',{class:'fields two'},
         F('Biblioteca REMIND','biblioteca',inp(d,'biblioteca',{type:'url',placeholder:'https://…'})),
         F('Instagram','insta',inp(d,'insta',{placeholder:'@remind ou https://instagram.com/…'}))),
       F('Playlist no Spotify','playlist',inp(d,'playlist',{type:'url',placeholder:'https://open.spotify.com/playlist/…'})),
-      h('p',{class:'m-note'},'E-mails de contato fixos: '+EMAILS.map(e=>e[0]).join(', ')+'.'));
+      h('p',{class:'m-note'},'E-mails de contato fixos: '+EMAILS.join(', ')+'.'));
     foot=h('div',{class:'m-foot'},h('span',{class:'spacer'}),h('button',{type:'button',class:'btn btn-primary',onclick:saveRemind},'Salvar'));
   }
   const modal=h('div',{class:'modal',role:'dialog','aria-modal':'true','aria-labelledby':M.type==='info'?'pm-nome':'pm-t'},
@@ -717,7 +732,7 @@ function saveStages(){
 }
 function saveRemind(){
   const d=M.draft;
-  putCfg({whatsapp:d.whatsapp.trim(),site:d.site.trim(),biblioteca:d.biblioteca.trim(),insta:d.insta.trim(),playlist:d.playlist.trim()});
+  putCfg({whatsapp:d.whatsapp.trim(),waVick:d.waVick.trim(),waDan:d.waDan.trim(),site:d.site.trim(),biblioteca:d.biblioteca.trim(),insta:d.insta.trim(),playlist:d.playlist.trim()});
   closeM(); toast('Links da Remind salvos');
 }
 function doDelete(){
