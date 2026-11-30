@@ -122,10 +122,16 @@ function tile(icon,label,url,sub,onMissing){
   return h('a',{class:'pj-tile',href:url,target:mail?null:'_blank',rel:'noopener noreferrer'},
     h('span',{class:'ic',html:icon}),h('strong',null,label),h('small',null,sub||hostOf(url)),h('span',{class:'go',html:IC.out}));
 }
-function tileGroup(title,btn,tiles,ed){
+function tileGroup(title,btn,tiles,ed,cls){
   const t=tiles.filter(Boolean);
   if(!t.length&&!ed) return null;
-  return h('section',{class:'pj-group'},h('div',{class:'pj-group-head'},h('h3',null,title),btn||null),h('div',{class:'pj-tiles'},t));
+  return h('section',{class:'pj-group'},h('div',{class:'pj-group-head'},h('h3',null,title),btn||null),h('div',{class:cls||'pj-tiles'},t));
+}
+// Linha horizontal (Contato / Mais sobre a REMIND): mesmo conteúdo do bloco, em formato de faixa.
+function bar(icon,label,url,sub,onMissing){
+  const el=tile(icon,label,url,sub,onMissing);
+  if(el) el.classList.replace('pj-tile','pj-bar');
+  return el;
 }
 function personWa(cfg,key,name,p){
   const d=phoneDigits(cfg[key])||phoneDigits(cfg.whatsapp); if(!d) return '';
@@ -190,17 +196,20 @@ function page(p,cfg,opt){
     tile(IC.file,'Proposta comercial',safeUrl(L.proposta),'Abrir proposta',editInfo),
     tile(IC.sign,'Contrato',safeUrl(L.contrato),'Abrir contrato',editInfo)],ed);
   const contato=tileGroup('Contato',btn('Editar',opt.onEditRemind),[
-    tile(IC.wa,'WhatsApp Vick',personWa(cfg,'waVick','Vick',p),'Mandar mensagem',editRemind),
-    tile(IC.mail,'E-mail Vick','mailto:vick@rmnd.com.br','vick@rmnd.com.br'),
-    tile(IC.wa,'WhatsApp Danilo',personWa(cfg,'waDan','Danilo',p),'Mandar mensagem',editRemind),
-    tile(IC.mail,'E-mail Danilo','mailto:dan@rmnd.com.br','dan@rmnd.com.br')],ed);
-  const mais=tileGroup('Mais sobre a REMIND',btn('Editar',opt.onEditRemind),[
-    tile(IC.globe,'Site',safeUrl(cfg.site),'',editRemind),
-    tile(IC.book,'Biblioteca',safeUrl(cfg.biblioteca),'',editRemind),
-    tile(IC.insta,'Instagram',instaUrl(cfg.insta),'',editRemind),
-    tile(IC.music,'Playlist',safeUrl(cfg.playlist),'Spotify',editRemind)],ed);
+    bar(IC.wa,'WhatsApp Vick',personWa(cfg,'waVick','Vick',p),'Mandar mensagem',editRemind),
+    bar(IC.mail,'E-mail Vick','mailto:vick@rmnd.com.br','vick@rmnd.com.br'),
+    bar(IC.wa,'WhatsApp Danilo',personWa(cfg,'waDan','Danilo',p),'Mandar mensagem',editRemind),
+    bar(IC.mail,'E-mail Danilo','mailto:dan@rmnd.com.br','dan@rmnd.com.br')],ed,'pj-bars');
+  const mais=tileGroup('Mais sobre a REMIND®',btn('Editar',opt.onEditRemind),[
+    bar(IC.globe,'Site',safeUrl(cfg.site),'',editRemind),
+    bar(IC.book,'Biblioteca',safeUrl(cfg.biblioteca),'',editRemind),
+    bar(IC.insta,'Instagram',instaUrl(cfg.insta),'',editRemind),
+    bar(IC.music,'Playlist',safeUrl(cfg.playlist),'Spotify',editRemind)],ed,'pj-bars');
 
-  return h('div',{class:'pj-page fill'},top,board,links,contato,mais);
+  const hr=()=>h('hr',{class:'pj-div'});
+  return h('div',{class:'pj-page fill'+(ed?'':' pub-mode')},top,hr(),board,
+    links?[hr(),links]:null,
+    contato||mais?[hr(),h('div',{class:'pj-duo'},contato,mais)]:null);
 }
 
 window.PROJ_VIEW={page};
