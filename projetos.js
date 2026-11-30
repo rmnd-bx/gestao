@@ -402,18 +402,28 @@ function renderM(fresh){
       if(clSel.value==='__old') return;
       d.clienteId=clSel.value; d.cliente=clSel.value?opts.find(o=>o[0]===clSel.value)[1]:'';
     });
+    let propIn=null, propBox=null;
+    if(isNew){
+      propIn=inp(d,'proposta',{type:'url',placeholder:'https://proposta.rmnd.com.br/cliente/proposta-1/'});
+      propBox=h('div',{class:'pj-prop',id:'pm-prop'});
+      let tm=null;
+      const go=()=>{ clearTimeout(tm); tm=setTimeout(()=>importProposal(d),350); };
+      propIn.addEventListener('input',go); propIn.addEventListener('change',go);
+    }
     body=h('div',{class:'m-body'},
+      isNew?h('div',{class:'field'},h('label',{for:'pm-proposta'},'Link da proposta'),propIn,propBox):null,
       h('div',{class:'fields two'},
         F('Cliente','cliente',clSel),
-        isNew?F('Link da proposta','proposta',inp(d,'proposta',{type:'url',placeholder:'https://…'}))
+        isNew?F('Data de início','inicio',(()=>{ const el=inp(d,'inicio',{type:'date'}); el.addEventListener('input',()=>paintProp(d)); return el; })())
           :F('Situação','status',(()=>{ const s=h('select',{class:'input',id:'pm-status'},
               h('option',{value:'ativo',selected:d.status!=='inativo'?'selected':null},'Ativo'),
               h('option',{value:'inativo',selected:d.status==='inativo'?'selected':null},'Inativo'));
               s.addEventListener('change',()=>{ d.status=s.value; }); return s; })())),
-      h('div',{class:'fields two'},
-        F('Data de início','inicio',inp(d,'inicio',{type:'date'})),
-        F('Data final estimada','fim',inp(d,'fim',{type:'date'}))),
-      isNew?h('div',{class:'field'},h('label',{for:'pm-etapasTxt'},'Etapas da proposta'),
+      isNew?F('Data final estimada','fim',inp(d,'fim',{type:'date'}))
+        :h('div',{class:'fields two'},
+          F('Data de início','inicio',inp(d,'inicio',{type:'date'})),
+          F('Data final estimada','fim',inp(d,'fim',{type:'date'}))),
+      isNew?h('div',{class:'field',id:'pm-manual',hidden:d.prop&&d.prop.fases.length?'hidden':null},h('label',{for:'pm-etapasTxt'},'Etapas (se a proposta não for lida)'),
         (()=>{ const t=h('textarea',{class:'input',id:'pm-etapasTxt',rows:'7',placeholder:'Cole aqui as etapas da proposta, uma por linha.\nEx.:\nImersão e diagnóstico — 2 semanas\nEstratégia de marca — 3 semanas\nIdentidade visual — 4 semanas'},d.etapasTxt);
           t.addEventListener('input',()=>{ d.etapasTxt=t.value; }); return t; })(),
         h('p',{class:'m-note'},'Se a linha tiver a duração (dias, semanas ou meses), o cronograma é montado em sequência a partir da data de início. Sem duração, as etapas são divididas igualmente até a data final.'))
@@ -450,6 +460,7 @@ function renderM(fresh){
       h('div',{class:'ed-actions'},
         h('button',{type:'button',class:'btn',onclick:()=>{ const last=d.rows[d.rows.length-1]; const ini=last&&last.fim?addDays(last.fim,1):(p.inicio||todayStr()); d.rows.push({id:'e'+newId().slice(1),nome:'',ini,fim:addDays(ini,6),done:false}); renderM(); const ins=document.querySelectorAll('.pj-erow .nm-in'); if(ins.length) ins[ins.length-1].focus(); }},h('span',{html:IC.plus,style:'display:flex'}),'Adicionar etapa'),
         d.pasteOpen?null:h('button',{type:'button',class:'btn',onclick:()=>{ d.pasteOpen=true; renderM(); document.getElementById('pm-paste')?.focus(); }},'Colar da proposta'),
+        p.links?.proposta?h('button',{type:'button',class:'btn',onclick:importIntoStages},'Importar da proposta'):null,
         p.links?.proposta?h('a',{class:'btn-mini',href:safeUrl(p.links.proposta),target:'_blank',rel:'noopener noreferrer'},'Abrir proposta'):null),
       paste);
     foot=h('div',{class:'m-foot'},h('span',{class:'spacer'}),h('button',{type:'button',class:'btn btn-primary',onclick:saveStages},'Salvar etapas'));
@@ -472,8 +483,158 @@ function renderM(fresh){
     body,foot);
   const ov=h('div',{class:'overlay',onclick:e=>{ if(e.target===ov) closeM(); }},modal);
   document.getElementById('modal-root').replaceChildren(ov);
-  if(fresh&&M.type==='info'&&M.id==='new') title.focus();
+  if(M.type==='info'&&M.id==='new'){ paintProp(M.draft); if(fresh) document.getElementById('pm-proposta').focus(); }
 }
+/* ---------- leitura da proposta (proposta.rmnd.com.br) ----------
+   A proposta guarda os dados num objeto "var PROPOSTA = {...}" dentro da página.
+   Aqui ele é lido como dado (sem executar o código da página). */
+function parseLiteral(src,start){
+  let i=start;
+  const fail=()=>{ throw new Error('formato'); };
+  function ws(){
+    for(;;){
+      while(i<src.length&&/\s/.test(src[i])) i++;
+      if(src.startsWith('//',i)){ while(i<src.length&&src[i]!=='\n') i++; }
+      else if(src.startsWith('/*',i)){ const e=src.indexOf('*/',i+2); i=e<0?src.length:e+2; }
+      else return;
+    }
+  }
+  function str(){
+    const q=src[i++]; let s='';
+    while(i<src.length&&src[i]!==q){
+      if(src[i]==='\\'){
+        const e=src[i+1]; i+=2;
+        if(e==='u'){ s+=String.fromCharCode(parseInt(src.substr(i,4),16)); i+=4; }
+        else s+=e==='n'?'\n':e==='t'?'\t':e;
+      }else s+=src[i++];
+    }
+    i++; return s;
+  }
+  function val(){
+    ws(); const c=src[i];
+    if(c==='{'){
+      i++; const o={};
+      for(;;){
+        ws(); if(src[i]==='}'){ i++; return o; }
+        let k;
+        if(src[i]==='"'||src[i]==="'") k=str();
+        else{ const m=/^[A-Za-z_$][\w$]*/.exec(src.slice(i,i+80)); if(!m) fail(); k=m[0]; i+=k.length; }
+        ws(); if(src[i]!==':') fail(); i++;
+        o[k]=val(); ws();
+        if(src[i]===','){ i++; continue; }
+        if(src[i]==='}'){ i++; return o; }
+        fail();
+      }
+    }
+    if(c==='['){
+      i++; const a=[];
+      for(;;){
+        ws(); if(src[i]===']'){ i++; return a; }
+        a.push(val()); ws();
+        if(src[i]===','){ i++; continue; }
+        if(src[i]===']'){ i++; return a; }
+        fail();
+      }
+    }
+    if(c==='"'||c==="'") return str();
+    const m=/^(-?\d+(?:\.\d+)?|true|false|null)/.exec(src.slice(i,i+40));
+    if(m){ i+=m[0].length; return JSON.parse(m[0]); }
+    fail();
+  }
+  return val();
+}
+const cleanTxt=s=>{ const t=document.createElement('textarea'); t.innerHTML=String(s==null?'':s).replace(/<br\s*\/?>/gi,' ').replace(/<[^>]*>/g,''); return t.value.replace(/\s+/g,' ').trim(); };
+const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+async function readProposal(url){
+  let u=safeUrl(url); if(!u) throw new Error('link');
+  if(!/\.html?$/i.test(new URL(u).pathname)&&!u.endsWith('/')) u+='/';
+  const r=await fetch(u,{cache:'no-store'}); if(!r.ok) throw new Error('http');
+  const html=await r.text();
+  const m=/PROPOSTA\s*=\s*\{/.exec(html); if(!m) throw new Error('formato');
+  const P0=parseLiteral(html,m.index+m[0].length-1);
+  let social=null; const s=/SOCIAL\s*=\s*\[/.exec(html);
+  if(s){ try{ social=parseLiteral(html,s.index+s[0].length-1); }catch(e){} }
+  const fases=((P0.prazos&&P0.prazos.fases)||[]).map(f=>{ const a=Math.max(1,parseInt(f.inicio)||1); return {nome:cleanTxt(f.nome),ini:a,fim:Math.max(a,parseInt(f.fim)||a)}; }).filter(f=>f.nome);
+  const semanas=parseInt(P0.prazos&&P0.prazos.semanas)||Math.max(0,...fases.map(f=>f.fim));
+  const money=v=>{ const x=String(v||'').match(/\d[\d.]*(?:,\d+)?/); return x?+x[0].replace(/\./g,'').replace(',','.'):0; };
+  const inv=P0.investimento||{};
+  const pc=String(inv.parcelado||''); let parcelas=1, mm;
+  if((mm=pc.match(/(\d+)\s*\+\s*(\d+)\s*x/i))) parcelas=+mm[1]+(+mm[2]);
+  else if((mm=pc.match(/(\d+)\s*x/i))) parcelas=+mm[1];
+  const escopo=[].concat(P0.escopoFases||[]).map(n=>P0.fases&&P0.fases[n-1]&&cleanTxt(P0.fases[n-1].nome)).filter(Boolean);
+  return {cliente:cleanTxt(P0.cliente),fases,semanas,valor:money(inv.avista),parcelas,parceladoTxt:cleanTxt(inv.parcelado),avistaTxt:cleanTxt(inv.avista),
+    nomeSug:escopo.join(' + '),social:Array.isArray(social)?social:null};
+}
+// Semana 1 começa na data de início. Se o início é segunda, a semana termina na sexta.
+function weekEnd(start,w){ return addDays(start,w*7-(parseD(start).getDay()===1?3:1)); }
+function propStages(prop,start){ return prop.fases.map(f=>({id:'e'+newId().slice(1),nome:f.nome,ini:addDays(start,(f.ini-1)*7),fim:weekEnd(start,f.fim),done:false})); }
+function propEnd(prop,start){ return prop.semanas?weekEnd(start,prop.semanas):''; }
+// Links da Remind que vêm na proposta preenchem os que ainda estão vazios.
+function adoptSocial(list){
+  const by=k=>(list.find(x=>x&&x.k===k)||{}).href||'';
+  const next={...cfg}; let ch=false;
+  const fill=(key,v)=>{ if(v&&!next[key]){ next[key]=v; ch=true; } };
+  const wa=by('wa').match(/wa\.me\/(\d+)/); fill('whatsapp',wa?wa[1]:'');
+  fill('playlist',by('sp')); fill('biblioteca',by('bi')); fill('insta',by('ig'));
+  if(ch) putCfg(next);
+}
+function paintProp(d){
+  const box=document.getElementById('pm-prop'); if(!box) return;
+  const manual=document.getElementById('pm-manual');
+  const st=d.propState;
+  if(!st){ box.replaceChildren(h('p',{class:'m-note'},'Cole o link: as etapas, o prazo e o investimento são lidos da proposta.')); if(manual) manual.hidden=false; return; }
+  if(st==='loading'){ box.replaceChildren(h('p',{class:'m-note'},'Lendo a proposta…')); return; }
+  if(st!=='ok'){
+    box.replaceChildren(h('p',{class:'m-note err'},{link:'Esse link não parece válido.',http:'Não consegui abrir essa proposta. Confira o link.',formato:'Não encontrei as etapas nesse link. Use a lista manual abaixo.'}[st]||'Não consegui ler a proposta. Use a lista manual abaixo.'));
+    if(manual) manual.hidden=false; return;
+  }
+  const p=d.prop, start=d.inicio||todayStr();
+  const stages=propStages(p,start);
+  const end=propEnd(p,start)||(stages.length?stages[stages.length-1].fim:'');
+  if(end&&(!d.fim||d.fim===d.fimAuto)){ d.fim=end; d.fimAuto=end; const el=document.getElementById('pm-fim'); if(el) el.value=end; }
+  if(d.primAuto&&d.primeiro===d.primAuto&&d.primeiro!==start){ d.primeiro=d.primAuto=start; const el=document.getElementById('pm-primeiro'); if(el){ el.value=start; el.dispatchEvent(new Event('input')); } }
+  if(manual) manual.hidden=!!stages.length;
+  box.replaceChildren(
+    h('p',{class:'pj-prop-ok'},h('span',{html:IC.check,style:'display:flex'}),
+      'Proposta lida: '+stages.length+(stages.length===1?' etapa':' etapas')+(p.semanas?' em '+p.semanas+' semanas':'')+(p.valor?' · investimento '+(p.avistaTxt||brl(p.valor))+(p.parcelas>1?' em '+p.parcelas+'x':''):'')),
+    stages.length?h('ol',{class:'pj-prop-list'},stages.map((s,i)=>h('li',null,h('span',null,s.nome),
+      h('small',null,'Sem. '+(p.fases[i].ini===p.fases[i].fim?p.fases[i].ini:p.fases[i].ini+'–'+p.fases[i].fim)+' · '+fmtShort(s.ini)+' a '+fmtShort(s.fim))))):null,
+    h('p',{class:'m-note'},'As datas partem da data de início'+(p.semanas?' e o final estimado fica em '+fmtDate(propEnd(p,start)):'')+'. Dá para ajustar depois em "Editar etapas".'));
+}
+async function importProposal(d){
+  const url=(d.proposta||'').trim();
+  if(!url){ d.prop=null; d.propState=null; paintProp(d); return; }
+  if(url===d.propUrl&&d.propState==='ok') return;
+  d.propUrl=url; d.propState='loading'; paintProp(d);
+  let prop;
+  try{ prop=await readProposal(url); }
+  catch(e){ if(d.propUrl!==url) return; d.prop=null; d.propState=e&&['link','http','formato'].includes(e.message)?e.message:'http'; paintProp(d); return; }
+  if(d.propUrl!==url||!M||M.draft!==d) return;
+  d.prop=prop; d.propState='ok';
+  // Preenche o que estiver vazio no formulário.
+  const setF=(k,v)=>{ if(v==null||v==='') return; d[k]=String(v); const el=document.getElementById('pm-'+k); if(el){ el.value=String(v); el.dispatchEvent(new Event('input')); } };
+  if(!d.nome.trim()&&prop.nomeSug) setF('nome',prop.nomeSug);
+  if(!(+d.valor>0)&&prop.valor){ setF('valor',prop.valor); setF('parcelas',prop.parcelas); }
+  if(!d.primeiro&&prop.valor){ setF('primeiro',d.inicio||todayStr()); d.primAuto=d.primeiro; }
+  if(!d.clienteId&&prop.cliente){
+    const k=norm(prop.cliente);
+    const hit=Object.entries(clientes).find(([,c])=>{ const a=norm(c.nome), b=norm(c.razao); return (a&&(a===k||a.includes(k)||k.includes(a)))||(b&&(b===k||b.includes(k))); });
+    if(hit){ d.clienteId=hit[0]; d.cliente=hit[1].nome||hit[1].razao||''; const sel=document.getElementById('pm-cliente'); if(sel) sel.value=hit[0]; }
+  }
+  paintProp(d);
+}
+async function importIntoStages(){
+  const p=P[M.id]; const url=p&&p.links&&p.links.proposta; if(!url) return;
+  const draft=M.draft;
+  if(draft.rows.length&&!confirm('Substituir as etapas atuais pelas da proposta?'+(draft.rows.some(r=>r.done)?' As marcações de concluída serão perdidas.':''))) return;
+  toast('Lendo a proposta…');
+  let prop; try{ prop=await readProposal(url); }catch(e){ toast('Não consegui ler a proposta desse projeto'); return; }
+  if(!M||M.draft!==draft) return;
+  if(!prop.fases.length){ toast('A proposta não tem etapas com prazo'); return; }
+  draft.rows=propStages(prop,p.inicio||todayStr()); renderM();
+  toast(prop.fases.length+' etapas importadas. Confira e salve.');
+}
+
 /* Financeiro do projeto: vira uma receita no módulo Financeiro (parcelas, recebimentos, cobrança, NF). */
 const brl=v=>(Math.round((+v||0)*100)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 function addMonthsD(s,n){ const [y,m,d]=s.split('-').map(Number); const last=new Date(y,m+n,0).getDate(); return ymd(new Date(y,m-1+n,Math.min(d,last))); }
@@ -534,8 +695,11 @@ function saveInfo(){
     finMsg=old?' · receita atualizada':' · receita lançada no Financeiro';
   }
   if(isNew){
-    const etapas=parseStages(d.etapasTxt,d.inicio,d.fim);
+    const fromProp=d.prop&&d.prop.fases.length;
+    const etapas=fromProp?propStages(d.prop,d.inicio||todayStr()):parseStages(d.etapasTxt,d.inicio,d.fim);
+    if(!base.fim&&fromProp) base.fim=propEnd(d.prop,d.inicio||todayStr());
     if(!base.fim&&etapas.length) base.fim=etapas[etapas.length-1].fim;
+    if(d.prop&&d.prop.social) adoptSocial(d.prop.social);
     put(id,{...base,receitaId,status:'ativo',etapas,createdAt:nowIso()});
     closeM(); toast('Projeto criado'+finMsg); location.hash='#projetos/'+id;
   }else{

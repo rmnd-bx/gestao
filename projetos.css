@@ -71,7 +71,7 @@ label.pj-step:hover{background:var(--card)}
 .pj-tick svg{width:12px;height:12px}
 
 /* Cronograma */
-.tl{--lab:170px;display:flex;flex-direction:column;gap:8px;flex:1;min-width:0}
+.tl{--lab:220px;display:flex;flex-direction:column;gap:8px;flex:1;min-width:0}
 .tl-head,.tl-row{display:grid;grid-template-columns:calc(var(--lab) - 12px) minmax(0,1fr);gap:12px;align-items:center}
 .tl-ticks{position:relative;height:16px}
 .tl-tick{position:absolute;top:0;font-size:10px;font-weight:600;color:var(--faint);white-space:nowrap;transform:translateX(-50%);font-variant-numeric:tabular-nums}
@@ -133,3 +133,15 @@ label.pj-step:hover{background:var(--card)}
   .pj-erow .nm-in{grid-column:1/-1}
   .pj-erow.head{display:none}
 }
+
+/* Leitura da proposta no cadastro do projeto */
+.pj-prop{margin-top:4px;display:flex;flex-direction:column;gap:8px}
+.pj-prop:empty{display:none}
+.m-note.err{color:var(--danger)}
+.pj-prop-ok{margin:0;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ok)}
+.pj-prop-ok svg{width:15px;height:15px}
+.pj-prop-list{margin:0;padding:6px;list-style:none;counter-reset:st;background:var(--card);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column}
+.pj-prop-list li{counter-increment:st;display:flex;align-items:center;gap:12px;padding:8px 10px;font-size:13px;font-weight:600}
+.pj-prop-list li::before{content:counter(st);width:20px;height:20px;border-radius:50%;background:var(--card-2);display:grid;place-items:center;font-size:10.5px;color:var(--muted);flex:none}
+.pj-prop-list li span{flex:1;min-width:0}
+.pj-prop-list small{font-size:11.5px;color:var(--muted);font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
