@@ -107,6 +107,7 @@ label.pj-step:hover{background:var(--card)}
 /* Página do projeto — estrutura do Figma (visão geral + progresso, cronograma com abas, grupos de 4 blocos) */
 .pj-page{--sec:36px;--gap:20px;display:flex;flex-direction:column;gap:var(--sec);max-width:1400px;width:100%;margin:0 auto}
 .pj-page.pub-mode{--sec:52px;--gap:32px}
+.pj-page:not(.pub-mode){max-width:none;margin:0}
 .pj-page>.banner{margin-bottom:calc(var(--sec)*-.5)}
 .pj-div{border:0;border-top:1px solid #2c2d33;margin:0;width:100%}
 .pj-top{display:grid;grid-template-columns:minmax(0,2.04fr) minmax(0,1fr);gap:var(--gap)}
