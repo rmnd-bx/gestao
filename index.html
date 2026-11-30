@@ -351,6 +351,10 @@ button.ed-row:hover{background:var(--card)}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
         FINANCEIRO <span class="count" id="nav-count-fin"></span>
       </a>
+      <a href="#cadastro" id="nav-cadastro">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>
+        CADASTRO <span class="count" id="nav-count-cad"></span>
+      </a>
     </nav>
   </aside>
 
@@ -360,13 +364,22 @@ button.ed-row:hover{background:var(--card)}
       <div class="filter" role="group" aria-label="Abas do financeiro" id="fin-tabs">
         <button type="button" data-t="geral" aria-pressed="true">Visão geral</button>
         <button type="button" data-t="receitas" aria-pressed="false">Receitas</button>
-        <button type="button" data-t="clientes" aria-pressed="false">Clientes</button>
       </div>
       <span class="spacer"></span>
       <span class="status-note" id="fin-note">Carregando…</span>
       <div class="fin-actions" id="fin-actions"></div>
     </header>
     <div class="ed-wrap" id="fin-root"></div>
+  </main>
+
+  <main class="main" id="view-cadastro" hidden>
+    <header class="top">
+      <h1>CADASTRO</h1>
+      <span class="spacer"></span>
+      <span class="status-note" id="cad-note">Carregando…</span>
+      <div class="fin-actions" id="cad-actions"></div>
+    </header>
+    <div class="ed-wrap" id="cad-root"></div>
   </main>
 
   <main class="main" id="view-projetos" hidden>
@@ -947,7 +960,7 @@ function copyFolder(){
 
 /* ----- troca de módulo ----- */
 let currentView=null;
-const VIEWS=['todo','editorial','projetos','financeiro'];
+const VIEWS=['todo','editorial','projetos','financeiro','cadastro'];
 // Ponte para os módulos em arquivos separados (financeiro.js).
 let setDb; const whenDb=new Promise(r=>{ setDb=r; });
 let setTasksReady; const tasksReady=new Promise(r=>{ setTasksReady=r; });

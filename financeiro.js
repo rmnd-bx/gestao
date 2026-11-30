@@ -154,12 +154,16 @@ function render(){
     'aria-label':hideNums?'Mostrar valores':'Ocultar valores',title:hideNums?'Mostrar valores':'Ocultar valores',
     html:hideNums?EYE_OFF:EYE,onclick:toggleNums});
   if(tab==='geral'){ act.replaceChildren(eye); root.replaceChildren(viewGeral()); }
-  else if(tab==='receitas'){
+  else{
     act.replaceChildren(eye,B('Novo cartão','',()=>openM('cartao','new')),B('Despesa','',()=>openM('despesa','new'),1),B('Receita','btn-primary',()=>openM('receita','new'),1));
     root.replaceChildren(viewReceitas());
-  }else{
-    act.replaceChildren(eye,B('Copiar link de cadastro','',()=>copyLink('n'+newId().slice(1))),B('Cadastrar cliente','btn-primary',()=>openM('cliente','new'),1));
-    root.replaceChildren(viewClientes());
+  }
+  // Módulo CADASTRO (clientes): mesma base de dados, tela própria no menu.
+  const cAct=document.getElementById('cad-actions'), cRoot=document.getElementById('cad-root');
+  if(cAct&&cRoot){
+    const kc=cRoot.scrollTop;
+    cAct.replaceChildren(B('Copiar link de cadastro','',()=>copyLink('n'+newId().slice(1))),B('Cadastrar cliente','btn-primary',()=>openM('cliente','new'),1));
+    cRoot.replaceChildren(viewClientes()); cRoot.scrollTop=kc;
   }
   if(M) renderM();
   setTimeout(runAutoTasks,0);   // dados novos podem cair na janela de 3 dias
@@ -406,7 +410,7 @@ function phoneDigits(p){ let d=String(p||'').replace(/\D/g,''); if(d.length===10
 function cobrar(r,o){
   const cl=S.clientes[r.clientId];
   const tel=cl&&phoneDigits(cl.telefone);
-  if(!tel||tel.length<12){ toast('Cadastre o telefone do cliente na aba Clientes'); return; }
+  if(!tel||tel.length<12){ toast('Cadastre o telefone do cliente no módulo Cadastro'); return; }
   const quem=(cl.responsavel||cl.nome||'').split(' ')[0];
   const msg='Olá'+(quem?' '+quem:'')+', tudo bem? Aqui é da Remind. '+
     'Passando para lembrar que a parcela '+(o.k+1)+'/'+o.n+' do projeto '+(r.name||'')+', no valor de '+brlRaw(o.val)+', venceu em '+fmtDate(o.date)+'. '+
@@ -414,7 +418,7 @@ function cobrar(r,o){
   window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(msg),'_blank','noopener');
 }
 
-/* ---------- aba Clientes ---------- */
+/* ---------- módulo Cadastro (clientes) ---------- */
 function viewClientes(){
   const list=Object.entries(S.clientes).sort((a,b)=>(a[1].nome||'').localeCompare(b[1].nome||'','pt-BR'));
   const body=h('tbody',null,list.length?list.map(([id,c])=>rowEl(null,[
@@ -725,7 +729,7 @@ A.tasksReady.then(()=>{ tasksOk=true; runAutoTasks(); scheduleAutoTasks(); });
 
 /* ---------- ligação com o banco ---------- */
 document.querySelectorAll('#fin-tabs button').forEach(b=>b.addEventListener('click',()=>{ tab=b.dataset.t; try{ localStorage.setItem('remind-fin-tab',tab); }catch(e){} render(); }));
-try{ const t=localStorage.getItem('remind-fin-tab'); if(['geral','receitas','clientes'].includes(t)) tab=t; }catch(e){}
+try{ const t=localStorage.getItem('remind-fin-tab'); if(['geral','receitas'].includes(t)) tab=t; }catch(e){}
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&M) closeM(); });
 A.onLeave.push(()=>{ M=null; });
 // Usado pelo módulo Projetos: lê e grava a receita ligada a um projeto.
@@ -735,12 +739,13 @@ A.fin={receita:id=>S.receitas[id]||null,saveReceita:(id,data)=>put('receitas',id
     const ids=Object.keys(S.receitas).filter(k=>k===receitaId||S.receitas[k].projetoId===projetoId);
     ids.forEach(k=>del('receitas',k)); return ids.length;
   }};
-// Usado pelo módulo Projetos: abre o cadastro de cliente na aba Clientes.
-A.openCliente=()=>{ tab='clientes'; try{ localStorage.setItem('remind-fin-tab',tab); }catch(e){} render(); openM('cliente','new'); };
+// Usado pelo módulo Projetos: abre o cadastro de um cliente novo no módulo Cadastro.
+A.openCliente=()=>{ A.go('cadastro'); render(); openM('cliente','new'); };
 
 A.whenDb.then(db=>{
   fdb=db;
-  const note=document.getElementById('fin-note');
+  const n1=document.getElementById('fin-note'), n2=document.getElementById('cad-note');
+  const note={set textContent(t){ n1.textContent=t; if(n2) n2.textContent=t; }};
   if(!db){
     try{ const x=JSON.parse(localStorage.getItem(LKEY)||'{}'); for(const k in S) S[k]=x[k]||{}; if(x.cfg) cfg={...cfg,...x.cfg}; }catch(e){}
     loaded=true; allLoaded=true; note.textContent='Salvando só neste navegador'; render(); return;

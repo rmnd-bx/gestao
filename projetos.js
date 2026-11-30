@@ -409,7 +409,7 @@ function renderM(fresh){
     const isNew=M.id==='new';
     title=h('input',{class:'m-title',id:'pm-nome',value:d.nome,placeholder:'Nome do projeto','aria-label':'Nome do projeto'});
     title.addEventListener('input',()=>{ d.nome=title.value; });
-    // Cliente vem da lista do Financeiro > Clientes.
+    // Cliente vem da lista do módulo Cadastro.
     const opts=Object.entries(clientes).map(([id,c])=>[id,c.nome||c.razao||'Sem nome']).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));
     if(d.clienteId&&!clientes[d.clienteId]) d.clienteId='';
     if(!d.clienteId&&d.cliente){ const m=clientIdOf(d.cliente); if(m) d.clienteId=m; }
@@ -419,7 +419,7 @@ function renderM(fresh){
       opts.map(([id,n])=>h('option',{value:id,selected:id===d.clienteId?'selected':null},n)),
       h('option',{value:'__new'},'+ Cadastrar novo cliente…'));
     clSel.addEventListener('change',()=>{
-      if(clSel.value==='__new'){ closeM(); A.go('financeiro'); A.openCliente&&A.openCliente(); toast('Cadastre o cliente e depois volte para criar o projeto'); return; }
+      if(clSel.value==='__new'){ closeM(); A.openCliente&&A.openCliente(); toast('Cadastre o cliente e depois volte para criar o projeto'); return; }
       if(clSel.value==='__old') return;
       d.clienteId=clSel.value; d.cliente=clSel.value?opts.find(o=>o[0]===clSel.value)[1]:'';
     });
