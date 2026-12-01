@@ -247,17 +247,15 @@ function page(p,cfg,opt){
     tile(IC.sign,'Contrato',safeUrl(L.contrato),'Abrir contrato',editInfo),
     pixTile()],ed,'pj-tiles five');
   const contato=tileGroup('Contato',btn('Editar',opt.onEditRemind),[
-    tile(IC.wa,'WhatsApp Vick',personWa(cfg,'waVick','Vick',p),'Mandar mensagem',editRemind),
-    tile(IC.mail,'E-mail Vick','mailto:vick@rmnd.com.br','vick@rmnd.com.br'),
-    tile(IC.wa,'WhatsApp Danilo',personWa(cfg,'waDan','Danilo',p),'Mandar mensagem',editRemind),
-    tile(IC.mail,'E-mail Danilo','mailto:dan@rmnd.com.br','dan@rmnd.com.br')],ed);
-  // Rodapé: logo da REMIND à esquerda e "saiba mais" em ícones à direita (como no site).
-  const social=[[IC.globe,'Site da REMIND',safeUrl(cfg.site)],[IC.book,'Biblioteca REMIND',safeUrl(cfg.biblioteca)],
-    [IC.insta,'Instagram',instaUrl(cfg.insta)],[IC.linkedin,'LinkedIn',safeUrl(cfg.linkedin)],[IC.music,'Playlist no Spotify',safeUrl(cfg.playlist)]]
-    .filter(x=>x[2]).map(([ic,l,u])=>h('a',{class:'pj-foot-ic',href:u,target:'_blank',rel:'noopener noreferrer','aria-label':l,title:l,html:ic}));
-  const footer=h('footer',{class:'pj-foot'},
-    h('img',{class:'pj-foot-logo',src:'/logo.svg',alt:'REMIND®',width:'336',height:'78'}),
-    h('nav',{class:'pj-foot-links','aria-label':'Saiba mais sobre a REMIND'},social,ed?btn('Editar links',opt.onEditRemind):null));
+    bar(IC.wa,'WhatsApp Vick',personWa(cfg,'waVick','Vick',p),'Mandar mensagem',editRemind),
+    bar(IC.mail,'E-mail Vick','mailto:vick@rmnd.com.br','vick@rmnd.com.br'),
+    bar(IC.wa,'WhatsApp Danilo',personWa(cfg,'waDan','Danilo',p),'Mandar mensagem',editRemind),
+    bar(IC.mail,'E-mail Danilo','mailto:dan@rmnd.com.br','dan@rmnd.com.br')],ed,'pj-bars');
+  const mais=tileGroup('Mais sobre a REMIND®',btn('Editar',opt.onEditRemind),[
+    bar(IC.globe,'Site',safeUrl(cfg.site),'',editRemind),
+    bar(IC.book,'Biblioteca',safeUrl(cfg.biblioteca),'',editRemind),
+    bar(IC.insta,'Instagram',instaUrl(cfg.insta),'',editRemind),
+    bar(IC.music,'Playlist',safeUrl(cfg.playlist),'Spotify',editRemind)],ed,'pj-bars');
 
   // Tarefas do cliente (kickoff): checklist numerado, cada tarefa pode ter subtarefas.
   const kick=Array.isArray(p.kickoff)?p.kickoff:[];
@@ -399,8 +397,7 @@ function page(p,cfg,opt){
   const hr=()=>h('hr',{class:'pj-div'});
   return h('div',{class:'pj-page fill'+(ed?'':' pub-mode')},top,hr(),kickSec?[kickSec,hr()]:null,board,
     links?[hr(),links]:null,
-    contato?[hr(),contato]:null,
-    hr(),footer);
+    contato||mais?[hr(),h('div',{class:'pj-duo'},contato,mais)]:null);
 }
 
 /* ---------- logo do cliente (imagem reduzida guardada no cadastro do cliente) ----------

@@ -293,12 +293,3 @@ button.pj-tile{cursor:pointer}
   .pj-tile strong{font-size:12.5px}
 }
 
-/* Rodapé da página do projeto */
-.pj-foot{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:8px 0 4px}
-.pj-foot-logo{width:150px;height:auto;display:block}
-.pj-foot-links{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-.pj-foot-ic{display:flex;color:var(--white);opacity:.85;transition:opacity .15s}
-.pj-foot-ic svg{width:28px;height:28px}
-.pj-foot-ic:hover,.pj-foot-ic:focus-visible{opacity:1}
-.pj-foot .btn-mini{margin-left:6px}
-@media (max-width:820px){ .pj-foot-logo{width:116px} .pj-foot-links{gap:14px} .pj-foot-ic svg{width:24px;height:24px} }
