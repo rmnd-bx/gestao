@@ -77,49 +77,70 @@ function ring(ratio,sm){
 }
 const fact=(l,v)=>h('div',{class:'pj-fact'},h('span',null,l),h('strong',null,v));
 
-function timeline(p){
+const MONTHS_L=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const tlScroll={};   // posição da rolagem horizontal por projeto (mantém ao redesenhar)
+/* Cronograma por dia: meses e números dos dias no topo, fins de semana destacados,
+   etapas numeradas (01, 02…) e subetapas (1.1, 1.2…). */
+function timeline(p,opt){
+  opt=opt||{}; const ed=!!opt.editable;
   const st=p.etapas||[], today=todayStr();
-  const dated=st.filter(s=>s.ini&&s.fim);
+  if(!st.length) return h('p',{class:'pj-muted'},ed?'Nenhuma etapa ainda. Em "Editar etapas" você importa da proposta ou cola a lista.':'O cronograma aparece quando as etapas forem cadastradas.');
+  const all=[]; st.forEach(s=>{ all.push(s); (s.sub||[]).forEach(x=>all.push(x)); });
+  const dated=all.filter(s=>s.ini&&s.fim);
   const a=[p.inicio,...dated.map(s=>s.ini)].filter(Boolean).sort()[0];
   const b=[p.fim,...dated.map(s=>s.fim)].filter(Boolean).sort().pop();
-  if(!st.length) return h('p',{class:'pj-muted'},'O cronograma aparece quando as etapas forem cadastradas.');
   if(!dated.length||!a||!b||b<a) return h('p',{class:'pj-muted'},'Defina as datas das etapas para ver o cronograma.');
   const D=diffDays(a,b)+1;
-  const pos=s=>Math.max(0,Math.min(100,diffDays(a,s)/D*100));
-  const ticks=[];
-  if(D>70){
-    const d0=parseD(a); let d=new Date(d0.getFullYear(),d0.getMonth()+1,1);
-    if(d0.getDate()===1) d=d0;
-    for(;ymd(d)<=b;d=new Date(d.getFullYear(),d.getMonth()+1,1)) ticks.push([pos(ymd(d)),MON3[d.getMonth()]+(d.getMonth()===0?' '+String(d.getFullYear()).slice(2):'')]);
-  }else{
-    const step=D>35?14:7;
-    for(let s=a;s<=b;s=addDays(s,step)) ticks.push([pos(s),fmtShort(s)]);
-  }
-  const at=f=>'left:calc(var(--lab) + (100% - var(--lab)) * '+(f/100).toFixed(4)+')';
-  const showToday=today>=a&&today<=b;
-  const body=h('div',{class:'tl-body'},
-    ticks.map(([f])=>h('span',{class:'tl-line',style:at(f)})),
-    st.map(s=>{
-      const state=stageState(s,today);
-      const bar=s.ini&&s.fim
-        ? h('span',{class:'tl-bar '+state,style:'left:'+pos(s.ini).toFixed(3)+'%;width:'+((diffDays(s.ini,s.fim)+1)/D*100).toFixed(3)+'%',
-            title:s.nome+' · '+fmtDate(s.ini)+' a '+fmtDate(s.fim)+' · '+STATE_L[state]})
-        : h('span',{class:'tl-nodate'},'sem data');
-      return h('div',{class:'tl-row'},h('span',{class:'tl-lab',title:s.nome},s.nome),h('div',{class:'tl-track'},bar));
-    }),
-    showToday?h('span',{class:'tl-today',style:at(pos(today)+.5/D*100)}):null);
-  return h('div',{class:'tl'},
-    h('div',{class:'tl-head'},h('span'),h('div',{class:'tl-ticks'},
-      ticks.filter(([f])=>!showToday||Math.abs(f-pos(today))>6).map(([f,l])=>h('span',{class:'tl-tick',style:'left:'+f.toFixed(3)+'%'},l)),
-      showToday?h('span',{class:'tl-tick today',style:'left:'+(pos(today)+.5/D*100).toFixed(3)+'%'},'Hoje'):null)),
-    body,
-    h('div',{class:'legend tl-legend'},['done','now','late','next'].map(k=>h('span',null,h('i',{class:'tl-k '+k}),STATE_L[k]))));
+  const pc=n=>(n/D*100).toFixed(4)+'%';
+  const days=[]; for(let i=0;i<D;i++){ const s=addDays(a,i), dt=parseD(s); days.push({s,d:dt.getDate(),wd:dt.getDay(),m:dt.getMonth(),y:dt.getFullYear()}); }
+  const isWe=x=>x.wd===0||x.wd===6;
+  const mons=days.map((x,i)=>[x,i]).filter(([x,i])=>i===0||x.d===1)
+    .map(([x,i])=>h('span',{class:'tl-mon',style:'left:'+pc(i)},MONTHS_L[x.m]+' '+x.y));
+  const dayEls=days.map((x,i)=>h('span',{class:'tl-day'+(isWe(x)?' we':'')+(x.s===today?' today':''),style:'left:'+pc(i)+';width:'+pc(1),title:fmtDate(x.s)},h('span',null,x.d)));
+  const shade=days.map((x,i)=>isWe(x)?h('span',{class:'tl-we',style:'left:'+pc(i)+';width:'+pc(1)}):null);
+  const ti=days.findIndex(x=>x.s===today);
+  const rowEl=(s,num,isSub,onTog)=>{
+    const state=stageState(s,today);
+    const box=ed
+      ? h('input',{type:'checkbox',checked:s.done?'checked':null,'aria-label':'Concluir '+(isSub?'subetapa ':'etapa ')+num+': '+s.nome,onchange:onTog})
+      : h('span',{class:'pj-tick'+(s.done?' on':''),html:s.done?IC.check:''});
+    const bar=s.ini&&s.fim
+      ? h('span',{class:'tl-bar '+state,style:'left:'+pc(Math.max(0,diffDays(a,s.ini)))+';width:'+pc(diffDays(s.ini,s.fim)+1),
+          title:num+'. '+s.nome+' · '+fmtDate(s.ini)+' a '+fmtDate(s.fim)+' · '+STATE_L[state]})
+      : h('span',{class:'tl-nodate'},'sem data');
+    return h('div',{class:'tl-row'+(isSub?' sub':'')+(s.done?' done':'')},
+      h(ed?'label':'div',{class:'tl-lab'},box,h('span',{class:'tl-n'},num),h('span',{class:'tl-nm'},s.nome)),
+      h('div',{class:'tl-track'},bar));
+  };
+  const rows=[];
+  st.forEach((s,i)=>{
+    rows.push(rowEl(s,String(i+1).padStart(2,'0'),false,()=>opt.onToggle&&opt.onToggle(s.id)));
+    (s.sub||[]).forEach((x,j)=>rows.push(rowEl(x,(i+1)+'.'+(j+1),true,()=>opt.onToggleSub&&opt.onToggleSub(s.id,x.id))));
+  });
+  const key=(p.nome||'')+'|'+(p.inicio||'');
+  const scroller=h('div',{class:'tl',style:'--days:'+D},
+    h('div',{class:'tl-in'},
+      h('div',{class:'tl-head'},h('div',{class:'tl-corner'}),
+        h('div',{class:'tl-area'},h('div',{class:'tl-mons'},mons),h('div',{class:'tl-days'},dayEls))),
+      h('div',{class:'tl-rows'},
+        h('div',{class:'tl-shade','aria-hidden':'true'},shade,ti>=0?h('span',{class:'tl-today',style:'left:'+pc(ti+.5)}):null),
+        rows)));
+  scroller.addEventListener('scroll',()=>{ tlScroll[key]=scroller.scrollLeft; },{passive:true});
+  // Abre já mostrando o dia de hoje (ou onde a pessoa tinha parado).
+  requestAnimationFrame(()=>{
+    if(scroller.scrollWidth<=scroller.clientWidth) return;
+    if(key in tlScroll){ scroller.scrollLeft=tlScroll[key]; return; }
+    const t=scroller.querySelector('.tl-day.today'), lab=scroller.querySelector('.tl-corner');
+    if(t&&lab) scroller.scrollLeft=Math.max(0,t.getBoundingClientRect().left-scroller.getBoundingClientRect().left-lab.offsetWidth-t.offsetWidth*3);
+  });
+  return h('div',{class:'tl-wrap'},scroller,
+    h('div',{class:'legend tl-legend'},['done','now','late','next'].map(k=>h('span',null,h('i',{class:'tl-k '+k}),STATE_L[k])),
+      h('span',null,h('i',{class:'tl-k we'}),'Fim de semana')));
 }
 
 /* Página completa do projeto (estrutura do Figma "Site-RMND"). opt.editable liga os botões de edição (uso interno). */
 let kickSubOpen=null, kickDrag=null;   // kickDrag: o que está sendo arrastado na lista de tarefas do cliente
    // tarefa do cliente com o campo de subtarefa aberto
-let tabSel=(()=>{ try{ return localStorage.getItem('remind-pj-tab')||'tl'; }catch(e){ return 'tl'; } })();
 function tile(icon,label,url,sub,onMissing){
   if(!url) return onMissing?h('button',{type:'button',class:'pj-tile missing',onclick:onMissing},
     h('span',{class:'ic',html:IC.plus}),h('strong',null,label),h('small',null,'Adicionar link')):null;
@@ -183,34 +204,12 @@ function page(p,cfg,opt){
       h('span',{class:'pj-prog-t'},done+' de '+st.length+' etapas concluídas'),
       late?h('span',{class:'pj-tag late'},late===1?'1 etapa atrasada':late+' etapas atrasadas'):null));
 
-  const steps=st.length
-    ? h('ul',{class:'pj-steps'},st.map(s=>{
-        const state=stageState(s,today);
-        const box=ed
-          ? h('input',{type:'checkbox',checked:s.done?'checked':null,'aria-label':'Concluir etapa '+s.nome,onchange:()=>opt.onToggle(s.id)})
-          : h('span',{class:'pj-tick'+(s.done?' on':''),html:s.done?IC.check:''});
-        return h('li',null,h(ed?'label':'div',{class:'pj-step '+state},box,
-          h('span',{class:'pj-step-t'},h('span',{class:'nm'},s.nome),h('small',null,s.ini||s.fim?fmtShort(s.ini)+' a '+fmtShort(s.fim):'Sem data')),
-          state==='late'||state==='now'?h('span',{class:'pj-tag '+state},STATE_L[state]):null));
-      }))
-    : h('p',{class:'pj-muted'},ed?'Nenhuma etapa ainda. Em "Editar etapas" você importa da proposta ou cola a lista.':'As etapas do projeto aparecem aqui em breve.');
-
-  // Cronograma e etapas no mesmo quadro, separados por abas.
-  const uid='pjt'+Math.random().toString(36).slice(2,7);
-  const panes={tl:h('div',{class:'pj-pane',id:uid+'-tl',role:'tabpanel','aria-labelledby':uid+'-btl'},timeline(p)),
-               st:h('div',{class:'pj-pane',id:uid+'-st',role:'tabpanel','aria-labelledby':uid+'-bst'},steps)};
-  const tabs={};
-  const pick=k=>{ tabSel=k; try{ localStorage.setItem('remind-pj-tab',k); }catch(e){}
-    for(const x in panes){ panes[x].hidden=x!==k; tabs[x].setAttribute('aria-selected',String(x===k)); tabs[x].tabIndex=x===k?0:-1; } };
-  const mk=(k,label)=>{ tabs[k]=h('button',{type:'button',class:'pj-tab',role:'tab',id:uid+'-b'+k,'aria-controls':uid+'-'+k,onclick:()=>pick(k),
-      onkeydown:e=>{ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){ const o=k==='tl'?'st':'tl'; pick(o); tabs[o].focus(); e.preventDefault(); } }},label); return tabs[k]; };
+  // Cronograma (sem abas): etapas e subetapas numeradas, marcadas como feitas direto aqui.
   const board=h('section',{class:'pj-group'},
-    h('div',{class:'pj-group-head'},h('h3',null,'Cronograma')),
-    h('div',{class:'pj-board'},
-      h('div',{class:'pj-tabs'},h('div',{class:'pj-tablist',role:'tablist','aria-label':'Cronograma e etapas'},
-        mk('tl','Cronograma'),mk('st','Etapas ('+done+'/'+st.length+')')),btn('Editar etapas',opt.onEditStages)),
-      panes.tl,panes.st));
-  pick(tabSel in panes?tabSel:'tl');
+    h('div',{class:'pj-group-head'},h('h3',null,'Cronograma'),
+      st.length?h('span',{class:'pj-kick-count'},done+' de '+st.length+' etapas concluídas'):null,
+      btn('Editar etapas',opt.onEditStages)),
+    h('div',{class:'pj-board pj-tl-board'},timeline(p,opt)));
 
   const editInfo=miss(opt.onEditInfo), editRemind=miss(opt.onEditRemind);
   const links=tileGroup('Links importantes',btn('Editar',opt.onEditInfo),[
@@ -437,7 +436,8 @@ function saveLocal(){ try{ localStorage.setItem(LKEY,JSON.stringify({P,cfg})); }
 // O que vai para a página do cliente: só o necessário para ela.
 function mirrorOf(p){
   return {cliente:p.cliente||'',nome:p.nome||'',inicio:p.inicio||'',fim:p.fim||'',
-    etapas:(p.etapas||[]).map(s=>({id:s.id,nome:s.nome||'',ini:s.ini||'',fim:s.fim||'',done:!!s.done})),
+    etapas:(p.etapas||[]).map(s=>({id:s.id,nome:s.nome||'',ini:s.ini||'',fim:s.fim||'',done:!!s.done,
+      sub:(s.sub||[]).map(x=>({id:x.id,nome:x.nome||'',ini:x.ini||'',fim:x.fim||'',done:!!x.done}))})),
     links:{miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''},
     kickoff:(Array.isArray(p.kickoff)?p.kickoff:[]).map(k=>({id:k.id,text:k.text||'',done:!!k.done,
       sub:(Array.isArray(k.sub)?k.sub:[]).map(y=>({id:y.id,text:y.text||'',done:!!y.done}))})),
@@ -560,7 +560,7 @@ function render(){
       B(p.status==='inativo'?'Reativar':'Marcar inativo','',toggleActive),
       B('Editar projeto','btn-primary',()=>openM('info',route)));
     root.replaceChildren(page(p,cfg,{editable:true,
-      onKickoff:list=>{ const q=P[route]; if(q) put(route,{...q,kickoff:list}); },onToggle:toggleStage,onEditStages:()=>openM('etapas',route),onEditInfo:()=>openM('info',route),onEditRemind:()=>openM('remind')}));
+      onKickoff:list=>{ const q=P[route]; if(q) put(route,{...q,kickoff:list}); },onToggle:toggleStage,onToggleSub:toggleSubStage,onEditStages:()=>openM('etapas',route),onEditInfo:()=>openM('info',route),onEditRemind:()=>openM('remind')}));
     if(p.status==='inativo') root.firstChild.prepend(h('div',{class:'banner travado'},h('strong',null,'Projeto inativo'),h('p',null,'Ele fica na lista de inativos. Use "Reativar" para voltar aos ativos.')));
   }else{
     back.hidden=true;
@@ -574,6 +574,11 @@ function render(){
 function toggleStage(sid){
   const p=P[route]; if(!p) return;
   const etapas=(p.etapas||[]).map(s=>s.id===sid?{...s,done:!s.done,doneAt:s.done?null:nowIso()}:s);
+  put(route,{...p,etapas});
+}
+function toggleSubStage(sid,xid){
+  const p=P[route]; if(!p) return;
+  const etapas=(p.etapas||[]).map(s=>s.id!==sid?s:{...s,sub:(s.sub||[]).map(x=>x.id===xid?{...x,done:!x.done,doneAt:x.done?null:nowIso()}:x)});
   put(route,{...p,etapas});
 }
 function toggleActive(){
@@ -605,7 +610,7 @@ function openM(type,id){
         miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''}
       :{...fin,objetivo:'',nome:'',cliente:'',clienteId:'',inicio:todayStr(),fim:'',status:'ativo',miro:'',proposta:'',contrato:'',grupo:'',etapasTxt:''}};
   }else if(type==='etapas'){
-    M={type,id,draft:{rows:(P[id].etapas||[]).map(s=>({...s})),paste:'',pasteOpen:!(P[id].etapas||[]).length}};
+    M={type,id,draft:{rows:(P[id].etapas||[]).map(s=>({...s,sub:(s.sub||[]).map(x=>({...x}))})),paste:'',pasteOpen:!(P[id].etapas||[]).length}};
   }else{
     M={type:'remind',draft:{...DEFAULT_CFG,...cfg}};
   }
@@ -717,12 +722,24 @@ function renderM(fresh){
     title=h('h2',{class:'m-title as-text',id:'pm-t'},'Etapas do projeto');
     const rows=h('div',{class:'pj-erows'},
       d.rows.length?h('div',{class:'pj-erow head'},h('span'),h('span',null,'Etapa'),h('span',null,'Início'),h('span',null,'Fim'),h('span')):null,
-      d.rows.map((s,i)=>{
+      d.rows.flatMap((s,i)=>{
         const nm=h('input',{class:'input nm-in',value:s.nome,placeholder:'Nome da etapa','aria-label':'Nome da etapa '+(i+1)}); nm.addEventListener('input',()=>{ s.nome=nm.value; });
         const a=h('input',{class:'input',type:'date',value:s.ini||'','aria-label':'Início da etapa '+(i+1)}); a.addEventListener('input',()=>{ s.ini=a.value; });
         const b=h('input',{class:'input',type:'date',value:s.fim||'','aria-label':'Fim da etapa '+(i+1)}); b.addEventListener('input',()=>{ s.fim=b.value; });
-        return h('div',{class:'pj-erow','data-i':i},stageGrip(d,i),nm,a,b,h('div',{class:'pj-erow-act'},
-          h('button',{type:'button',class:'icon-btn','aria-label':'Remover etapa',title:'Remover',html:IC.x,onclick:()=>{ d.rows.splice(i,1); renderM(); }})));
+        const subs=s.sub||(s.sub=[]);
+        const subRows=subs.map((x,j)=>{
+          const sn=h('input',{class:'input nm-in',value:x.nome||'',placeholder:'Nome da subetapa','aria-label':'Nome da subetapa '+(i+1)+'.'+(j+1)}); sn.addEventListener('input',()=>{ x.nome=sn.value; });
+          const sa=h('input',{class:'input',type:'date',value:x.ini||'','aria-label':'Início da subetapa '+(i+1)+'.'+(j+1)}); sa.addEventListener('input',()=>{ x.ini=sa.value; });
+          const sb=h('input',{class:'input',type:'date',value:x.fim||'','aria-label':'Fim da subetapa '+(i+1)+'.'+(j+1)}); sb.addEventListener('input',()=>{ x.fim=sb.value; });
+          return h('div',{class:'pj-erow sub'},h('span',{class:'pj-erow-n'},(i+1)+'.'+(j+1)),sn,sa,sb,h('div',{class:'pj-erow-act'},
+            h('button',{type:'button',class:'icon-btn','aria-label':'Remover subetapa '+(i+1)+'.'+(j+1),title:'Remover',html:IC.x,onclick:()=>{ subs.splice(j,1); renderM(); }})));
+        });
+        const addSub=()=>{ subs.push({id:'s'+newId().slice(1),nome:'',ini:s.ini||'',fim:s.fim||'',done:false}); renderM();
+          const ins=document.querySelectorAll('.pj-erow[data-i="'+i+'"] ~ .pj-erow.sub .nm-in'); const el=ins[subs.length-1]; if(el) el.focus(); };
+        return [h('div',{class:'pj-erow','data-i':i},stageGrip(d,i),nm,a,b,h('div',{class:'pj-erow-act'},
+          h('button',{type:'button',class:'icon-btn','aria-label':'Adicionar subetapa à etapa '+(i+1),title:'Adicionar subetapa',html:IC.plus,onclick:addSub}),
+          h('button',{type:'button',class:'icon-btn','aria-label':'Remover etapa',title:'Remover',html:IC.x,onclick:()=>{ if(subs.length&&!confirm('Remover a etapa e as subetapas dela?')) return; d.rows.splice(i,1); renderM(); }}))),
+          ...subRows];
       }));
     const p=P[M.id]||{};
     const paste=d.pasteOpen?h('div',{class:'subpanel'},
@@ -1012,10 +1029,12 @@ function saveInfo(){
 }
 function saveStages(){
   const p=P[M.id]; if(!p){ closeM(); return; }
-  const rows=M.draft.rows.map(s=>({...s,nome:(s.nome||'').trim()})).filter(s=>s.nome);
-  if(rows.some(s=>s.ini&&s.fim&&s.fim<s.ini)){ toast('Alguma etapa termina antes de começar'); return; }
-  const next={...p,etapas:rows.map(s=>({id:s.id,nome:s.nome,ini:s.ini||'',fim:s.fim||'',done:!!s.done,doneAt:s.doneAt||null}))};
-  if(!next.fim){ const last=rows.map(s=>s.fim).filter(Boolean).sort().pop(); if(last) next.fim=last; }
+  const clean=x=>({id:x.id,nome:(x.nome||'').trim(),ini:x.ini||'',fim:x.fim||'',done:!!x.done,doneAt:x.doneAt||null});
+  const rows=M.draft.rows.map(s=>({...clean(s),sub:(s.sub||[]).map(clean).filter(x=>x.nome)})).filter(s=>s.nome);
+  const bad=x=>x.ini&&x.fim&&x.fim<x.ini;
+  if(rows.some(s=>bad(s)||s.sub.some(bad))){ toast('Alguma etapa ou subetapa termina antes de começar'); return; }
+  const next={...p,etapas:rows};
+  if(!next.fim){ const last=rows.flatMap(s=>[s.fim,...s.sub.map(x=>x.fim)]).filter(Boolean).sort().pop(); if(last) next.fim=last; }
   put(M.id,next); closeM(); toast('Etapas salvas');
 }
 function saveRemind(){
