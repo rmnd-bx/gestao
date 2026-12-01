@@ -27,9 +27,9 @@
 details.pj-inactive{background:var(--panel);border:0;border-radius:14px;overflow:hidden}
 .pj-inactive summary{cursor:pointer;padding:18px 24px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:10px;list-style:none}
 .pj-inactive summary::-webkit-details-marker{display:none}
-.pj-inactive summary .chev{display:flex;color:var(--muted);transition:transform .15s}
+.pj-inactive summary .chev{display:flex;color:var(--muted);transition:transform .15s;transform:rotate(-90deg)}
 .pj-inactive summary .chev svg{width:16px;height:16px}
-.pj-inactive[open] summary .chev{transform:rotate(90deg)}
+.pj-inactive[open] summary .chev{transform:none}
 .pj-inactive summary .n{font-size:11px;font-weight:600;color:var(--muted);background:var(--card-2);border-radius:5px;padding:2px 7px}
 .pj-irow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 90px 100px 100px;gap:16px;align-items:center;padding:14px 24px;border:0;border-top:1px solid var(--line);background:transparent;text-align:left;width:100%;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
 .pj-irow.head{font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);padding-block:10px}
@@ -206,7 +206,8 @@ label.tl-lab{cursor:pointer}
 .pj-fact span{display:block;font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
 .pj-fact strong{display:block;font-size:16px;font-weight:700;margin-top:6px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .pj-fact.has-ic{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center}
-.pj-fact-ic{grid-row:span 2;display:block;width:28px;height:28px;opacity:.8}
+.pj-fact-ic{grid-row:span 2;display:flex;color:var(--white);opacity:.85;font-style:normal}
+.pj-fact-ic svg{width:28px;height:28px}
 .pj-fact.has-ic strong{margin-top:3px}
 .pj-prog{padding:32px 28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;min-width:0}
 .pj-prog-t{font-size:13px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -241,12 +242,12 @@ a.pj-bar:hover .go{color:var(--white)}
 .pj-bar.missing:hover{border-color:var(--faint);color:var(--fg)}
 .pj-tile{position:relative;background:var(--panel);border-radius:14px;min-height:220px;padding:28px 22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:var(--fg);text-decoration:none;border:1px solid transparent;font:inherit;min-width:0;transition:background .15s,border-color .15s}
 a.pj-tile:hover{background:#1d1e22;border-color:var(--line)}
-.pj-tile .ic{width:48px;height:48px;border-radius:12px;background:var(--card);display:grid;place-items:center;margin-bottom:6px;color:var(--white)}
-.pj-tile .ic svg{width:22px;height:22px}
+.pj-tile .ic{display:grid;place-items:center;margin-bottom:6px;color:var(--white)}
+.pj-tile .ic svg{width:34px;height:34px}
 .pj-tile strong{font-size:14px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;line-height:1.35;max-width:200px}
 .pj-tile small{font-size:12px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pj-tile .go{position:absolute;top:16px;right:16px;display:flex;color:var(--faint);transition:color .15s}
-.pj-tile .go svg{width:15px;height:15px}
+.pj-tile .go svg{width:17px;height:17px}
 a.pj-tile:hover .go{color:var(--white)}
 .pj-tiles.five{grid-template-columns:repeat(5,minmax(0,1fr))}
 button.pj-tile{cursor:pointer}
@@ -291,3 +292,13 @@ button.pj-tile{cursor:pointer}
   .pj-tile{min-height:150px;padding:22px 14px}
   .pj-tile strong{font-size:12.5px}
 }
+
+/* Rodapé da página do projeto */
+.pj-foot{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:8px 0 4px}
+.pj-foot-logo{width:150px;height:auto;display:block}
+.pj-foot-links{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.pj-foot-ic{display:flex;color:var(--white);opacity:.85;transition:opacity .15s}
+.pj-foot-ic svg{width:28px;height:28px}
+.pj-foot-ic:hover,.pj-foot-ic:focus-visible{opacity:1}
+.pj-foot .btn-mini{margin-left:6px}
+@media (max-width:820px){ .pj-foot-logo{width:116px} .pj-foot-links{gap:14px} .pj-foot-ic svg{width:24px;height:24px} }
