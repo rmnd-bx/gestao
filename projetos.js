@@ -39,6 +39,9 @@ const EMAILS=['contato@rmnd.com.br','vick@rmnd.com.br','dan@rmnd.com.br'];
 const DEFAULT_CFG={whatsapp:'',waVick:'',waDan:'',site:'https://rmnd.com.br',biblioteca:'',insta:'',playlist:''};
 const STATE_L={done:'Concluída',now:'Em andamento',late:'Atrasada',next:'A fazer'};
 function stageState(s,today){ if(s.done) return 'done'; if(s.fim&&s.fim<today) return 'late'; if(s.ini&&s.ini<=today) return 'now'; return 'next'; }
+// Final estimado = último dia do último item do cronograma (etapas e subetapas); sem datas, vale o informado.
+const stagesEnd=p=>(p.etapas||[]).flatMap(s=>[s.fim,...(s.sub||[]).map(x=>x.fim)]).filter(Boolean).sort().pop()||'';
+const endOf=p=>stagesEnd(p)||p.fim||'';
 const progressOf=p=>{ const e=p.etapas||[]; return e.length?e.filter(x=>x.done).length/e.length:0; };
 
 const SV=p=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
@@ -88,7 +91,7 @@ function timeline(p,opt){
   const all=[]; st.forEach(s=>{ all.push(s); (s.sub||[]).forEach(x=>all.push(x)); });
   const dated=all.filter(s=>s.ini&&s.fim);
   const a=[p.inicio,...dated.map(s=>s.ini)].filter(Boolean).sort()[0];
-  const b=[p.fim,...dated.map(s=>s.fim)].filter(Boolean).sort().pop();
+  const b=endOf(p);
   if(!dated.length||!a||!b||b<a) return h('p',{class:'pj-muted'},'Defina as datas das etapas para ver o cronograma.');
   const D=diffDays(a,b)+1;
   const pc=n=>(n/D*100).toFixed(4)+'%';
@@ -206,7 +209,7 @@ function page(p,cfg,opt){
         :ed?h('button',{type:'button',class:'btn-mini pj-obj-add',onclick:opt.onEditInfo},'+ Adicionar o objetivo do projeto'):null,
       h('div',{class:'pj-facts'},
         fact('Início',fmtDate(p.inicio)),
-        fact('Final estimado',fmtDate(p.fim)))),
+        fact('Final estimado',fmtDate(endOf(p))))),
     h('section',{class:'pj-prog'},
       h('span',{class:'pj-label'},'Progresso'),
       ring(progressOf(p)),
@@ -444,7 +447,7 @@ function token(){ const a=new Uint8Array(18); crypto.getRandomValues(a); const c
 function saveLocal(){ try{ localStorage.setItem(LKEY,JSON.stringify({P,cfg})); }catch(e){} }
 // O que vai para a página do cliente: só o necessário para ela.
 function mirrorOf(p){
-  return {cliente:p.cliente||'',nome:p.nome||'',inicio:p.inicio||'',fim:p.fim||'',
+  return {cliente:p.cliente||'',nome:p.nome||'',inicio:p.inicio||'',fim:endOf(p),
     etapas:(p.etapas||[]).map(s=>({id:s.id,nome:s.nome||'',ini:s.ini||'',fim:s.fim||'',done:!!s.done,
       sub:(s.sub||[]).map(x=>({id:x.id,nome:x.nome||'',ini:x.ini||'',fim:x.fim||'',done:!!x.done}))})),
     links:{miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''},
@@ -544,7 +547,7 @@ function viewList(){
       h('div',{class:'pj-irow head'},h('span',null,'Cliente'),h('span',null,'Projeto'),h('span',null,'Progresso'),h('span',null,'Início'),h('span',null,'Final')),
       ina.map(([id,p])=>h('button',{type:'button',class:'pj-irow',onclick:()=>{ location.hash='#projetos/'+id; }},
         h('span',{class:'c'},p.cliente||'—'),h('span',{class:'nm'},p.nome||'Sem nome'),
-        h('span',null,Math.round(progressOf(p)*100)+'%'),h('span',null,fmtDate(p.inicio)),h('span',null,fmtDate(p.fim)))));
+        h('span',null,Math.round(progressOf(p)*100)+'%'),h('span',null,fmtDate(p.inicio)),h('span',null,fmtDate(endOf(p))))));
     d.addEventListener('toggle',()=>{ try{ localStorage.setItem('remind-pj-inativos',d.open?'1':'0'); }catch(e){} });
     wrap.append(d);
   }
@@ -728,7 +731,11 @@ function renderM(fresh){
       isNew?F('Data final estimada','fim',inp(d,'fim',{type:'date'}))
         :h('div',{class:'fields two'},
           F('Data de início','inicio',inp(d,'inicio',{type:'date'})),
-          F('Data final estimada','fim',inp(d,'fim',{type:'date'}))),
+          (()=>{ const auto=stagesEnd(P[M.id]||{});
+            if(!auto) return F('Data final estimada','fim',inp(d,'fim',{type:'date'}));
+            return h('div',{class:'field'},h('label',{for:'pm-fim'},'Data final estimada'),
+              h('input',{class:'input',type:'date',id:'pm-fim',value:auto,disabled:'disabled'}),
+              h('span',{class:'m-note'},'Último dia do cronograma. Muda pelo "Editar etapas".')); })()),
       isNew?h('div',{class:'field',id:'pm-manual',hidden:d.prop&&d.prop.fases.length?'hidden':null},h('label',{for:'pm-etapasTxt'},'Etapas (se a proposta não for lida)'),
         (()=>{ const t=h('textarea',{class:'input',id:'pm-etapasTxt',rows:'7',placeholder:'Cole aqui as etapas da proposta, uma por linha.\nEx.:\nImersão e diagnóstico — 2 semanas\nEstratégia de marca — 3 semanas\nIdentidade visual — 4 semanas'},d.etapasTxt);
           t.addEventListener('input',()=>{ d.etapasTxt=t.value; }); return t; })(),
@@ -1023,7 +1030,8 @@ function saveInfo(){
   const d=M.draft;
   if(!d.nome.trim()){ document.getElementById('pm-nome').focus(); toast('Dê um nome para o projeto'); return; }
   if(!d.clienteId&&!d.cliente){ document.getElementById('pm-cliente').focus(); toast('Escolha o cliente'); return; }
-  if(d.inicio&&d.fim&&d.fim<d.inicio){ document.getElementById('pm-fim').focus(); toast('A data final está antes do início'); return; }
+  const fimChk=(M.id!=='new'&&stagesEnd(P[M.id]||{}))||d.fim;
+  if(d.inicio&&fimChk&&fimChk<d.inicio){ document.getElementById('pm-fim').focus(); toast('A data final está antes do início'); return; }
   const valor=+String(d.valor).replace(',','.')||0;
   if(valor>0&&!d.primeiro){ document.getElementById('pm-primeiro').focus(); toast('Informe a data do 1º recebimento'); return; }
   const base={objetivo:(d.objetivo||'').trim(),nome:d.nome.trim(),cliente:d.cliente.trim(),clienteId:d.clienteId||clientIdOf(d.cliente),inicio:d.inicio,fim:d.fim,links:linksOf(d)};
@@ -1049,6 +1057,7 @@ function saveInfo(){
     put(id,{...base,receitaId,status:'ativo',etapas,createdAt:nowIso()});
     closeM(); toast('Projeto criado'+finMsg); location.hash='#projetos/'+id;
   }else{
+    const autoEnd=stagesEnd(before); if(autoEnd) base.fim=autoEnd;
     put(id,{...before,...base,receitaId,status:d.status});
     closeM(); toast('Projeto salvo'+finMsg);
   }
@@ -1062,7 +1071,7 @@ function saveStages(){
   const recessos=(M.draft.recessos||[]).filter(r=>r.ini).map(r=>({id:r.id||('r'+newId().slice(1)),ini:r.ini,fim:r.fim&&r.fim>=r.ini?r.fim:r.ini,nome:(r.nome||'').trim()}))
     .sort((x,y)=>x.ini<y.ini?-1:1);
   const next={...p,etapas:rows,recessos};
-  if(!next.fim){ const last=rows.flatMap(s=>[s.fim,...s.sub.map(x=>x.fim)]).filter(Boolean).sort().pop(); if(last) next.fim=last; }
+  const last=stagesEnd(next); if(last) next.fim=last;
   put(M.id,next); closeM(); toast('Etapas salvas');
 }
 function saveRemind(){
