@@ -169,7 +169,7 @@ function page(p,cfg,opt){
     h('section',{class:'pj-hero'},
       h('span',{class:'pj-label'},p.cliente||'Cliente'),
       h('h2',null,p.nome||'Projeto'),
-      p.objetivo?h('p',{class:'pj-obj'},p.objetivo)
+      p.objetivo?h('div',{class:'pj-fact pj-obj-wrap'},h('span',null,'Objetivo do projeto'),h('p',{class:'pj-obj'},p.objetivo))
         :ed?h('button',{type:'button',class:'btn-mini pj-obj-add',onclick:opt.onEditInfo},'+ Adicionar o objetivo do projeto'):null,
       h('div',{class:'pj-facts'},
         fact('Início',fmtDate(p.inicio)),
