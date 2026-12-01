@@ -613,6 +613,7 @@ function renderModalBody(fresh){
         F('Cidade','cidade',inp('cidade','text')),
         F('Estado','uf',selEl('uf',[['','Selecione'],...UFS.map(u=>[u,u])]))));
     if(d.endereco&&!d.rua) body.push(h('p',{class:'m-note'},'Endereço antigo (texto livre): '+d.endereco));
+    if(window.PROJ_VIEW&&window.PROJ_VIEW.logoField) body.push(window.PROJ_VIEW.logoField(d,{rerender:()=>renderM(),toast}));
     if(d.formAt) body.push(h('p',{class:'m-note'},'Dados enviados pelo próprio cliente em '+fmtDate(d.formAt.slice(0,10))+'.'));
     if(!isNew) foot.push(delBtn(()=>{ if(confirm('Excluir o cliente "'+(d.nome||'')+'"?')){ del('clientes',M.id); closeM(); toast('Cliente excluído'); } }));
     foot.push(h('button',{type:'button',class:'btn',onclick:()=>{
