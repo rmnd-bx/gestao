@@ -205,9 +205,8 @@ label.tl-lab{cursor:pointer}
 .pj-fact{min-width:0}
 .pj-fact span{display:block;font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
 .pj-fact strong{display:block;font-size:16px;font-weight:700;margin-top:6px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.pj-fact.has-ic{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:center}
-.pj-fact-ic{grid-row:span 2;width:38px;height:38px;border-radius:10px;background:var(--card);display:grid;place-items:center;color:var(--muted);font-style:normal}
-.pj-fact-ic svg{width:18px;height:18px}
+.pj-fact.has-ic{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center}
+.pj-fact-ic{grid-row:span 2;display:block;width:28px;height:28px;opacity:.8}
 .pj-fact.has-ic strong{margin-top:3px}
 .pj-prog{padding:32px 28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;min-width:0}
 .pj-prog-t{font-size:13px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}

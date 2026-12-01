@@ -60,8 +60,6 @@ const IC={
   insta:SV('<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/>'),
   music:SV('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'),
   out:SV('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
-  flag:SV('<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>'),
-  clock:SV('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   cal:SV('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>'),
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
   chev:SV('<path d="M9 6l6 6-6 6"/>'),
@@ -80,7 +78,7 @@ function ring(ratio,sm){
     html:'<svg viewBox="0 0 '+S+' '+S+'" aria-hidden="true"><circle cx="'+c+'" cy="'+c+'" r="'+r+'" fill="none" stroke="var(--card-2)" stroke-width="'+sw+'"/>'+arc+'</svg>'},
     h('span',{class:'pj-ring-v'},Math.round(ratio*100)+'%'));
 }
-const fact=(l,v,ic)=>h('div',{class:'pj-fact'+(ic?' has-ic':'')},ic?h('i',{class:'pj-fact-ic',html:ic}):null,h('span',null,l),h('strong',null,v));
+const fact=(l,v,ic)=>h('div',{class:'pj-fact'+(ic?' has-ic':'')},ic?h('img',{class:'pj-fact-ic',src:ic,alt:'',width:'28',height:'28'}):null,h('span',null,l),h('strong',null,v));
 // Duração do início ao fim (inclusive) em meses e dias: "2 meses e 20 dias".
 function durTxt(a,b){
   if(!a||!b||b<a) return '—';
@@ -221,9 +219,9 @@ function page(p,cfg,opt){
       p.objetivo?h('div',{class:'pj-fact pj-obj-wrap'},h('span',null,'Objetivo do projeto'),h('p',{class:'pj-obj'},p.objetivo))
         :ed?h('button',{type:'button',class:'btn-mini pj-obj-add',onclick:opt.onEditInfo},'+ Adicionar o objetivo do projeto'):null,
       h('div',{class:'pj-facts'},
-        fact('Início',fmtDate(p.inicio),IC.cal),
-        fact('Final estimado',fmtDate(endOf(p)),IC.flag),
-        fact('Duração',durTxt(p.inicio,endOf(p)),IC.clock))),
+        fact('Início',fmtDate(p.inicio),'/icons/calendar.svg'),
+        fact('Final estimado',fmtDate(endOf(p)),'/icons/flag-checkered.svg'),
+        fact('Duração',durTxt(p.inicio,endOf(p)),'/icons/clock.svg'))),
     h('section',{class:'pj-prog'},
       h('span',{class:'pj-label'},'Progresso'),
       ring(progressOf(p)),
