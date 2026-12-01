@@ -40,9 +40,20 @@ button.pj-irow:hover{background:var(--card)}
 .pj-kick{min-height:0;padding:20px 32px 24px;gap:14px}
 .pj-kick-count{font-size:12px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
 .pj-kick-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-.pj-kick-i,.pj-kick-add{display:flex;align-items:center;gap:14px;min-height:48px;padding:6px 0;border-bottom:1px solid var(--line)}
-.pj-kick-i:last-child{border-bottom:0}
-.pj-kick-add{border-bottom:0;padding-top:10px}
+.pj-kick-item{border-bottom:1px solid var(--line);padding:2px 0}
+.pj-kick-item:last-child{border-bottom:0}
+.pj-kick-i,.pj-kick-add,.pj-kick-subadd{display:flex;align-items:center;gap:14px;min-height:48px;padding:6px 0}
+.pj-kick-subs{display:flex;flex-direction:column;padding:0 0 6px 38px}
+.pj-kick-i.sub{min-height:38px;padding:2px 0}
+.pj-kick-i.sub .pj-kick-n{width:32px;font-weight:600}
+.pj-kick-i.sub .pj-kick-t,.pj-kick-i.sub .pj-kick-in{font-weight:500;font-size:13px}
+.pj-kick-i.sub input[type=checkbox],.pj-kick-i.sub .pj-tick{width:16px;height:16px}
+.pj-kick-subadd{min-height:40px;padding:2px 0 10px 38px;gap:10px}
+.pj-kick-subadd .pj-kick-n{width:32px}
+.pj-kick-subadd .input{flex:1;min-width:0;height:36px}
+.pj-kick-subbtn{flex:none;opacity:.6}
+.pj-kick-i:hover .pj-kick-subbtn,.pj-kick-subbtn:focus-visible{opacity:1}
+.pj-kick-add{padding-top:10px;border-top:1px solid var(--line);margin-top:2px}
 .pj-kick-n{width:24px;flex:none;font-size:12px;font-weight:700;color:var(--faint);font-variant-numeric:tabular-nums}
 .pj-kick-i input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--ok);flex:none;cursor:pointer}
 .pj-kick-t,.pj-kick-in{flex:1;min-width:0;font:600 13.5px/1.45 var(--font);color:var(--fg);overflow-wrap:anywhere}
@@ -53,7 +64,7 @@ button.pj-irow:hover{background:var(--card)}
 .pj-kick-i .icon-btn{opacity:.55;flex:none}
 .pj-kick-i:hover .icon-btn,.pj-kick-i .icon-btn:focus-visible{opacity:1}
 .pj-kick-add .input{flex:1;min-width:0}
-@media (max-width:820px){ .pj-kick{padding:14px 18px 18px} .pj-kick-add{flex-wrap:wrap} .pj-kick-add .pj-kick-n{display:none} .pj-kick-add .btn{width:100%;justify-content:center} }
+@media (max-width:820px){ .pj-kick{padding:14px 18px 18px} .pj-kick-add{flex-wrap:wrap} .pj-kick-add .pj-kick-n{display:none} .pj-kick-add .btn{width:100%;justify-content:center} .pj-kick-subs,.pj-kick-subadd{padding-left:20px} .pj-kick-subadd{flex-wrap:wrap} .pj-kick-subbtn{opacity:1} }
 /* Etapas */
 .pj-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .pj-step{display:flex;align-items:center;gap:12px;padding:10px;border-radius:8px}

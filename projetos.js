@@ -116,6 +116,7 @@ function timeline(p){
 }
 
 /* Página completa do projeto (estrutura do Figma "Site-RMND"). opt.editable liga os botões de edição (uso interno). */
+let kickSubOpen=null;   // tarefa do cliente com o campo de subtarefa aberto
 let tabSel=(()=>{ try{ return localStorage.getItem('remind-pj-tab')||'tl'; }catch(e){ return 'tl'; } })();
 function tile(icon,label,url,sub,onMissing){
   if(!url) return onMissing?h('button',{type:'button',class:'pj-tile missing',onclick:onMissing},
@@ -227,38 +228,74 @@ function page(p,cfg,opt){
     bar(IC.insta,'Instagram',instaUrl(cfg.insta),'',editRemind),
     bar(IC.music,'Playlist',safeUrl(cfg.playlist),'Spotify',editRemind)],ed,'pj-bars');
 
-  // Tarefas de kickoff: checklist numerado do que o cliente precisa fazer.
+  // Tarefas do cliente (kickoff): checklist numerado, cada tarefa pode ter subtarefas.
   const kick=Array.isArray(p.kickoff)?p.kickoff:[];
   let kickSec=null;
   if(kick.length||ed){
     const kd=kick.filter(k=>k.done).length;
     const save=next=>opt.onKickoff&&opt.onKickoff(next);
-    const items=kick.map((k,i)=>{
-      const num=h('span',{class:'pj-kick-n'},String(i+1).padStart(2,'0'));
-      if(!ed) return h('li',{class:'pj-kick-i'+(k.done?' done':'')},num,
+    const kid=()=>'k'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    const now=()=>new Date().toISOString();
+    // Atualiza uma tarefa (ou uma subtarefa dela) e grava a lista inteira.
+    const upd=(id,fn,sid)=>save(kick.map(x=>{
+      if(x.id!==id) return x;
+      if(!sid) return fn(x);
+      return {...x,sub:(x.sub||[]).map(y=>y.id===sid?fn(y):y)};
+    }));
+    const flip=x=>({...x,done:!x.done,doneAt:x.done?null:now()});
+    const row=(k,num,label,onToggle,onText,onDel,extra,cls)=>{
+      const n=h('span',{class:'pj-kick-n'},num);
+      if(!ed) return h('div',{class:'pj-kick-i'+(cls||'')+(k.done?' done':'')},n,
         h('span',{class:'pj-tick'+(k.done?' on':''),html:k.done?IC.check:''}),
         h('span',{class:'pj-kick-t'},k.text||''));
-      const cb=h('input',{type:'checkbox',checked:k.done?'checked':null,'aria-label':'Tarefa '+(i+1)+' feita',
-        onchange:()=>save(kick.map(x=>x.id===k.id?{...x,done:!x.done,doneAt:x.done?null:new Date().toISOString()}:x))});
-      const tx=h('input',{class:'pj-kick-in',value:k.text||'','aria-label':'Texto da tarefa '+(i+1)});
-      tx.addEventListener('change',()=>{ const v=tx.value.trim(); if(!v){ tx.value=k.text||''; return; } if(v!==k.text) save(kick.map(x=>x.id===k.id?{...x,text:v}:x)); });
+      const cb=h('input',{type:'checkbox',checked:k.done?'checked':null,'aria-label':label+' feita',onchange:onToggle});
+      const tx=h('input',{class:'pj-kick-in',value:k.text||'','aria-label':'Texto da '+label.toLowerCase()});
+      tx.addEventListener('change',()=>{ const v=tx.value.trim(); if(!v){ tx.value=k.text||''; return; } if(v!==k.text) onText(v); });
       tx.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); tx.blur(); } });
-      return h('li',{class:'pj-kick-i'+(k.done?' done':'')},num,cb,tx,
-        h('button',{type:'button',class:'icon-btn','aria-label':'Remover tarefa '+(i+1),title:'Remover',html:IC.x,
-          onclick:()=>{ if(confirm('Remover a tarefa "'+(k.text||'')+'"?')) save(kick.filter(x=>x.id!==k.id)); }}));
+      return h('div',{class:'pj-kick-i'+(cls||'')+(k.done?' done':'')},n,cb,tx,extra||null,
+        h('button',{type:'button',class:'icon-btn','aria-label':'Remover '+label.toLowerCase(),title:'Remover',html:IC.x,
+          onclick:()=>{ if(confirm('Remover "'+(k.text||'')+'"?')) onDel(); }}));
+    };
+    const items=kick.map((k,i)=>{
+      const subs=Array.isArray(k.sub)?k.sub:[];
+      const n=String(i+1).padStart(2,'0');
+      const open=ed&&kickSubOpen===k.id;
+      const addSubBtn=ed?h('button',{type:'button',class:'btn-mini pj-kick-subbtn',title:'Adicionar subtarefa',
+        onclick:()=>{ kickSubOpen=k.id; const w=document.getElementById('pj-ksub-'+k.id); if(w){ w.hidden=false; w.querySelector('input').focus(); } }},'+ Subtarefa'):null;
+      const subRows=subs.map((sb,j)=>row(sb,(i+1)+'.'+(j+1),'Subtarefa '+(i+1)+'.'+(j+1),
+        ()=>upd(k.id,flip,sb.id),v=>upd(k.id,y=>({...y,text:v}),sb.id),
+        ()=>upd(k.id,x=>({...x,sub:(x.sub||[]).filter(y=>y.id!==sb.id)})),null,' sub'));
+      let addSub=null;
+      if(ed){
+        const si=h('input',{class:'input',placeholder:'Nova subtarefa','aria-label':'Nova subtarefa da tarefa '+(i+1)});
+        const push=()=>{ const v=si.value.trim(); if(!v){ si.focus(); return; }
+          kickSubOpen=k.id;
+          upd(k.id,x=>({...x,sub:[...(x.sub||[]),{id:kid(),text:v,done:false}]}));
+          const again=document.querySelector('#pj-ksub-'+k.id+' input'); if(again) again.focus(); };
+        si.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); push(); } if(e.key==='Escape'){ e.stopPropagation(); kickSubOpen=null; addSub.hidden=true; } });
+        addSub=h('div',{class:'pj-kick-subadd',id:'pj-ksub-'+k.id,hidden:open?null:'hidden'},
+          h('span',{class:'pj-kick-n'},(i+1)+'.'+(subs.length+1)),si,
+          h('button',{type:'button',class:'btn-mini',onclick:push},'Adicionar'),
+          h('button',{type:'button',class:'btn-mini',onclick:()=>{ kickSubOpen=null; addSub.hidden=true; }},'Fechar'));
+      }
+      return h('li',{class:'pj-kick-item'},
+        row(k,n,'Tarefa '+(i+1),()=>upd(k.id,flip),v=>upd(k.id,x=>({...x,text:v})),()=>save(kick.filter(x=>x.id!==k.id)),
+          subs.length&&!ed?null:addSubBtn),
+        subRows.length?h('div',{class:'pj-kick-subs'},subRows):null,
+        addSub);
     });
     let add=null;
     if(ed){
-      const ni=h('input',{class:'input',id:'pj-kick-new',placeholder:'Nova tarefa para o cliente. Ex.: Enviar o logo atual em vetor','aria-label':'Nova tarefa de kickoff'});
+      const ni=h('input',{class:'input',id:'pj-kick-new',placeholder:'Nova tarefa para o cliente. Ex.: Enviar o logo atual em vetor','aria-label':'Nova tarefa do cliente'});
       const push=()=>{ const v=ni.value.trim(); if(!v){ ni.focus(); return; }
-        save([...kick,{id:'k'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),text:v,done:false}]);
+        save([...kick,{id:kid(),text:v,done:false,sub:[]}]);
         const again=document.getElementById('pj-kick-new'); if(again) again.focus(); };
       ni.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); push(); } });
       add=h('div',{class:'pj-kick-add'},h('span',{class:'pj-kick-n'},String(kick.length+1).padStart(2,'0')),ni,
         h('button',{type:'button',class:'btn',onclick:push},h('span',{html:IC.plus,style:'display:flex'}),'Adicionar'));
     }
     kickSec=h('section',{class:'pj-group'},
-      h('div',{class:'pj-group-head'},h('h3',null,'Tarefas de kickoff'),kick.length?h('span',{class:'pj-kick-count'},kd+' de '+kick.length+' feitas'):null),
+      h('div',{class:'pj-group-head'},h('h3',null,'Tarefas '+(p.cliente||'do cliente')),kick.length?h('span',{class:'pj-kick-count'},kd+' de '+kick.length+' feitas'):null),
       h('div',{class:'pj-board pj-kick'},
         kick.length?h('ol',{class:'pj-kick-list'},items):h('p',{class:'pj-muted'},'Nenhuma tarefa ainda. Liste aqui o que o cliente precisa fazer para o projeto começar.'),
         add));
@@ -335,7 +372,8 @@ function mirrorOf(p){
   return {cliente:p.cliente||'',nome:p.nome||'',inicio:p.inicio||'',fim:p.fim||'',
     etapas:(p.etapas||[]).map(s=>({id:s.id,nome:s.nome||'',ini:s.ini||'',fim:s.fim||'',done:!!s.done})),
     links:{miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''},
-    kickoff:(Array.isArray(p.kickoff)?p.kickoff:[]).map(k=>({id:k.id,text:k.text||'',done:!!k.done})),
+    kickoff:(Array.isArray(p.kickoff)?p.kickoff:[]).map(k=>({id:k.id,text:k.text||'',done:!!k.done,
+      sub:(Array.isArray(k.sub)?k.sub:[]).map(y=>({id:y.id,text:y.text||'',done:!!y.done}))})),
     objetivo:p.objetivo||'',logo:((clientes[p.clienteId]||{}).logo)||p.logo||'',remind:{...DEFAULT_CFG,...cfg},atualizadoEm:nowIso()};
 }
 function mirrorIds(p){ const ids=[]; if(p.publicToken) ids.push(p.publicToken); if(p.publicSlug&&SLUG_RE.test(p.publicSlug)) ids.push(slugDoc(p.publicSlug)); return ids; }
