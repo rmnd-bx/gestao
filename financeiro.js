@@ -14,6 +14,7 @@ const S={receitas:{},despesas:{},cartoes:{},clientes:{}};
 let cfg={taxRate:0,balanceBase:0,balanceAt:''};
 let tab='geral';
 let curYM=todayStr().slice(0,7);
+let evoOff=0, projOff=0;   // deslocamento (meses) das janelas dos gráficos da Visão geral
 let M=null;            // modal aberto: {type,id,draft,ym}
 let writing=Promise.resolve();
 
@@ -206,22 +207,30 @@ function viewGeral(){
     tile('Saldo atual na conta',brl0(bal),cfg.balanceAt?'ajustado em '+fmtDate(cfg.balanceAt.slice(0,10)).slice(0,5):'informe o saldo',{btn:balBtn,neg:bal<0}),
     tile('Despesas do ano · '+year,brl0(yt.sai),'/ pago '+brl0(yt.saiGot),{bar:yt.sai?yt.saiGot/yt.sai*100:0}),
     healthTile);
-  const row2=h('div',{class:'fin-grid'},
+  const row2=h('div',{class:'fin-grid four'},
+    tile('Faturamento total do ano · '+year,brl0(yt.ent),'/ recebido '+brl0(yt.entGot),{bar:yt.ent?yt.entGot/yt.ent*100:0}),
     tile('Impostos do ano · '+year,brl0(yt.imp),'DAS, DARF e outros',{btn:cfg.taxRate?taxBtn:null}),
     tile('Margem líquida do ano · '+year,pct(yt.margem),'/ receita '+brl0(yt.ent),{neg:yt.margem<0,bar:isFinite(yt.margem)?yt.margem*100:0}),
     tile('Resultado líquido do ano · '+year,brl0(yt.res),'/ realizado '+brl0(realized),{neg:yt.res<0}));
 
-  const months=[]; for(let m=1;m<=12;m++){ const key=year+'-'+pad(m); months.push({key,label:MON3[m-1],t:monthTotals(key)}); }
-  const curM=+ym.slice(5,7);
-  const evo=months.map((x,i)=>({label:x.label,a:i<curM?x.t.entGot:null,b:i<curM?x.t.saiGot:null,full:MONTHS[i]}));
-  const proj=months.map((x,i)=>({label:x.label,a:x.t.ent,b:x.t.sai+x.t.impRate,full:MONTHS[i],future:i>=curM-1}));
+  // Evolução: 12 meses terminando no mês atual. Projeção: 12 meses começando no mês atual. Setas andam 1 mês.
+  const win=start=>Array.from({length:12},(_,i)=>{ const key=ymAdd(start,i), m=+key.slice(5,7);
+    return {key,label:MON3[m-1]+(m===1||i===0?'/'+key.slice(2,4):''),full:MONTHS[m-1]+' '+key.slice(0,4),t:monthTotals(key)}; });
+  const evoW=win(ymAdd(ym,-11+evoOff)), projW=win(ymAdd(ym,projOff));
+  const evo=evoW.map(x=>({label:x.label,full:x.full,a:x.key<=ym?x.t.entGot:null,b:x.key<=ym?x.t.saiGot:null}));
+  const proj=projW.map(x=>({label:x.label,full:x.full,a:x.t.ent,b:x.t.sai+x.t.impRate,future:x.key>=ym}));
+  const range=w=>MON3[+w[0].key.slice(5,7)-1]+'/'+w[0].key.slice(2,4)+' – '+MON3[+w[11].key.slice(5,7)-1]+'/'+w[11].key.slice(2,4);
+  const nav=(off,set,what)=>h('div',{class:'chart-nav'},
+    off?h('button',{type:'button',class:'btn-mini',onclick:()=>{ set(0); render(); }},'Hoje'):null,
+    h('button',{type:'button',class:'icon-btn','aria-label':what+': mês anterior',html:ICON.prev,onclick:()=>{ set(off-1); render(); }}),
+    h('button',{type:'button',class:'icon-btn','aria-label':what+': próximo mês',html:ICON.next,onclick:()=>{ set(off+1); render(); }}));
   const row3=h('div',{class:'fin-grid two grow'},
     h('div',{class:'tile chart-tile'},
-      h('div',{class:'tile-head'},h('span',{class:'tile-label'},'Evolução financeira · '+year)),
+      h('div',{class:'tile-head'},h('span',{class:'tile-label'},'Evolução financeira · '+range(evoW)),nav(evoOff,v=>{evoOff=v;},'Evolução')),
       legend([['Recebido','var(--c-rec)'],['Pago','var(--c-des)']]),
       barChart(evo,'Recebido','Pago')),
     h('div',{class:'tile chart-tile'},
-      h('div',{class:'tile-head'},h('span',{class:'tile-label'},'Projeção de entradas e saídas · '+year)),
+      h('div',{class:'tile-head'},h('span',{class:'tile-label'},'Projeção de entradas e saídas · '+range(projW)),nav(projOff,v=>{projOff=v;},'Projeção')),
       legend([['Entradas previstas','var(--c-rec)',1],['Saídas previstas','var(--c-des)',1]]),
       lineChart(proj,'Entradas','Saídas')));
   return h('div',{class:'fill'},row1,row2,row3);
@@ -702,13 +711,13 @@ function runAutoTasks(){
       for(const [id,d] of Object.entries(S.despesas)){
         if(d.method==='cartao') continue;           // itens do cartão são pagos pela fatura
         const o=desOcc(d,ym); if(!o||o.got||!inWindow(o.date)) continue;
-        want('auto_pg_'+id+'_'+o.k,o.date,{title:'Pagamento da conta · '+(d.name||'despesa'),
+        want('auto_pg_'+id+'_'+o.k,o.date,{finPay:{kind:'des',id,k:o.k},title:'Pagamento da conta · '+(d.name||'despesa'),
           description:'Valor: '+brlRaw(o.val)+'\nVencimento: '+fmtDate(o.date)+'\nForma: '+(METHODS[d.method]||'—')+'.\n\nCriada automaticamente pelo Financeiro.'},'Criada pelo Financeiro (pagamento)');
       }
       for(const cid of Object.keys(S.cartoes)){
         const inv=invoice(cid,ym); if(!inv||!inv.total||inv.got||!inWindow(inv.due)) continue;
         const c=inv.c;
-        want('auto_pg_card_'+cid+'_'+ym,inv.due,{title:'Pagamento da conta · Fatura '+(c.name||'cartão')+(c.last4?' •••• '+c.last4:''),
+        want('auto_pg_card_'+cid+'_'+ym,inv.due,{finPay:{kind:'card',id:cid,ym},title:'Pagamento da conta · Fatura '+(c.name||'cartão')+(c.last4?' •••• '+c.last4:''),
           description:'Total da fatura: '+brlRaw(inv.total)+' ('+inv.items.length+' itens)\nVencimento: '+fmtDate(inv.due)+'.\n\nCriada automaticamente pelo Financeiro.'},'Criada pelo Financeiro (fatura)');
       }
     }
@@ -738,6 +747,26 @@ A.fin={receita:id=>S.receitas[id]||null,saveReceita:(id,data)=>put('receitas',id
   removeProjeto:(projetoId,receitaId)=>{
     const ids=Object.keys(S.receitas).filter(k=>k===receitaId||S.receitas[k].projetoId===projetoId);
     ids.forEach(k=>del('receitas',k)); return ids.length;
+  }};
+// Botão "Pago" no card do TO-DO criado como conta a pagar: dá baixa na conta.
+function payRef(tid,t){
+  if(t&&t.finPay&&t.finPay.id) return t.finPay;
+  let m=/^auto_pg_card_(.+)_(\d{4}-\d{2})$/.exec(tid||''); if(m) return {kind:'card',id:m[1],ym:m[2]};
+  m=/^auto_pg_(.+)_(\d+)$/.exec(tid||''); if(m) return {kind:'des',id:m[1],k:+m[2]};
+  return null;
+}
+A.payTask={
+  is:(tid,t)=>!!payRef(tid,t),
+  pay:(tid,t)=>{
+    const f=payRef(tid,t); if(!f) return false;
+    if(f.kind==='card'){
+      const c=S.cartoes[f.id]; if(!c) return false;
+      if(!(c.paid||{})[f.ym]) put('cartoes',f.id,{...c,paid:{...(c.paid||{}),[f.ym]:nowIso()}});
+    }else{
+      const d=S.despesas[f.id]; if(!d) return false;
+      if(!(d.paid||{})[f.k]) put('despesas',f.id,{...d,paid:{...(d.paid||{}),[f.k]:nowIso()}});
+    }
+    return true;
   }};
 // Usado pelo módulo Projetos: abre o cadastro de um cliente novo no módulo Cadastro.
 A.openCliente=()=>{ A.go('cadastro'); render(); openM('cliente','new'); };

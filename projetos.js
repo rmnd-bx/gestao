@@ -212,7 +212,12 @@ function page(p,cfg,opt){
     contato||mais?[hr(),h('div',{class:'pj-duo'},contato,mais)]:null);
 }
 
-window.PROJ_VIEW={page};
+/* Link amigável da página do cliente: gestao.rmnd.com.br/<cliente>/<projeto>.
+   O espelho fica em projetosPublic/<SLUG_DOC + cliente--projeto> (o prefixo garante o tamanho mínimo da regra). */
+const slugify=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'projeto';
+const SLUG_RE=/^[a-z0-9-]{1,80}\/[a-z0-9-]{1,80}$/;
+const slugDoc=slug=>'pagina-do-projeto--'+slug.replace('/','--');
+window.PROJ_VIEW={page,slugDoc,SLUG_RE};
 
 /* =================== módulo interno (só no sistema) =================== */
 const A=window.APP; if(!A) return;
@@ -234,7 +239,14 @@ function mirrorOf(p){
   return {cliente:p.cliente||'',nome:p.nome||'',inicio:p.inicio||'',fim:p.fim||'',
     etapas:(p.etapas||[]).map(s=>({id:s.id,nome:s.nome||'',ini:s.ini||'',fim:s.fim||'',done:!!s.done})),
     links:{miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''},
-    remind:{...DEFAULT_CFG,...cfg},atualizadoEm:nowIso()};
+    logo:p.logo||'',remind:{...DEFAULT_CFG,...cfg},atualizadoEm:nowIso()};
+}
+function mirrorIds(p){ const ids=[]; if(p.publicToken) ids.push(p.publicToken); if(p.publicSlug&&SLUG_RE.test(p.publicSlug)) ids.push(slugDoc(p.publicSlug)); return ids; }
+function makeSlug(id,p){
+  const base=slugify(p.cliente)+'/'+slugify(p.nome);
+  let s=base, n=2;
+  while(Object.entries(P).some(([k,x])=>k!==id&&x.publicSlug===s)) s=base+'-'+(n++);
+  return s;
 }
 function put(id,data){
   data={...data,updatedAt:nowIso()}; P[id]=data; render();
@@ -242,7 +254,7 @@ function put(id,data){
   writing=writing.then(()=>{
     const b=pdb.batch();
     b.set(pdb.collection('projetos').doc(id),data);
-    if(data.publicToken) b.set(pdb.collection('projetosPublic').doc(data.publicToken),mirrorOf(data));
+    mirrorIds(data).forEach(k=>b.set(pdb.collection('projetosPublic').doc(k),mirrorOf(data)));
     return b.commit();
   }).catch(()=>toast('Não foi possível salvar. Tente de novo.'));
   return writing;
@@ -252,7 +264,7 @@ function del(id){
   if(!pdb){ saveLocal(); return; }
   writing=writing.then(()=>{
     const b=pdb.batch(); b.delete(pdb.collection('projetos').doc(id));
-    if(p&&p.publicToken) b.delete(pdb.collection('projetosPublic').doc(p.publicToken));
+    if(p) mirrorIds(p).forEach(k=>b.delete(pdb.collection('projetosPublic').doc(k)));
     return b.commit();
   }).catch(()=>toast('Não foi possível excluir.'));
 }
@@ -261,7 +273,7 @@ function putCfg(next){
   if(!pdb){ saveLocal(); return; }
   writing=writing.then(()=>{
     const b=pdb.batch(); b.set(pdb.doc('meta/projetos'),cfg);
-    Object.values(P).forEach(p=>{ if(p.publicToken) b.set(pdb.collection('projetosPublic').doc(p.publicToken),mirrorOf(p)); });
+    Object.values(P).forEach(p=>{ mirrorIds(p).forEach(k=>b.set(pdb.collection('projetosPublic').doc(k),mirrorOf(p))); });
     return b.commit();
   }).catch(()=>toast('Não foi possível salvar os links.'));
 }
@@ -368,13 +380,15 @@ function toggleActive(){
   put(route,{...p,status:ina?'ativo':'inativo'});
   toast(ina?'Projeto reativado':'Projeto marcado como inativo');
 }
-function clientLink(t){ return new URL('projeto.html?p='+encodeURIComponent(t),location.href.split('#')[0]).href; }
+function clientLink(slug){ return new URL('/'+slug,location.href).href; }
 function shareClient(){
   const p=P[route]; if(!p) return;
   if(!pdb){ toast('A página do cliente só funciona com o sistema online'); return; }
-  let t=p.publicToken;
-  if(!t){ t=token(); put(route,{...p,publicToken:t}); }
-  const url=clientLink(t);
+  let next=p;
+  if(!next.publicToken) next={...next,publicToken:token()};
+  if(!next.publicSlug) next={...next,publicSlug:makeSlug(route,next)};
+  if(next!==p) put(route,next);
+  const url=clientLink(next.publicSlug);
   const done=()=>toast('Link da página do cliente copiado');
   (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(done,()=>{ prompt('Copie o link da página do cliente:',url); });
 }
@@ -385,9 +399,9 @@ function openM(type,id){
     const p=id==='new'?null:P[id];
     const rec=p&&p.receitaId&&A.fin?A.fin.receita(p.receitaId):null;
     const fin=rec?{valor:String(rec.total||''),parcelas:String(rec.n||1),primeiro:rec.first||''}:{valor:'',parcelas:'1',primeiro:''};
-    M={type,id,draft:p?{...fin,nome:p.nome||'',cliente:p.cliente||'',clienteId:p.clienteId||'',inicio:p.inicio||'',fim:p.fim||'',status:p.status||'ativo',
+    M={type,id,draft:p?{...fin,logo:p.logo||'',nome:p.nome||'',cliente:p.cliente||'',clienteId:p.clienteId||'',inicio:p.inicio||'',fim:p.fim||'',status:p.status||'ativo',
         miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''}
-      :{...fin,nome:'',cliente:'',clienteId:'',inicio:todayStr(),fim:'',status:'ativo',miro:'',proposta:'',contrato:'',grupo:'',etapasTxt:''}};
+      :{...fin,logo:'',nome:'',cliente:'',clienteId:'',inicio:todayStr(),fim:'',status:'ativo',miro:'',proposta:'',contrato:'',grupo:'',etapasTxt:''}};
   }else if(type==='etapas'){
     M={type,id,draft:{rows:(P[id].etapas||[]).map(s=>({...s})),paste:'',pasteOpen:!(P[id].etapas||[]).length}};
   }else{
@@ -453,6 +467,7 @@ function renderM(fresh){
         F('Mesa digital (Miro)','miro',inp(d,'miro',{type:'url',placeholder:'https://miro.com/…'})),
         F('Contrato','contrato',inp(d,'contrato',{type:'url',placeholder:'https://…'}))),
       F('Grupo do WhatsApp do projeto','grupo',inp(d,'grupo',{type:'url',placeholder:'https://chat.whatsapp.com/…'})),
+      logoField(d),
       finSection(d,isNew));
     foot=h('div',{class:'m-foot'},
       isNew?null:h('button',{type:'button',class:'link-danger',onclick:doDelete},'Excluir projeto'),
@@ -508,6 +523,43 @@ function renderM(fresh){
   const ov=h('div',{class:'overlay',onclick:e=>{ if(e.target===ov) closeM(); }},modal);
   document.getElementById('modal-root').replaceChildren(ov);
   if(M.type==='info'&&M.id==='new'){ paintProp(M.draft); if(fresh) document.getElementById('pm-proposta').focus(); }
+}
+/* ---------- logo do cliente (guardado como imagem reduzida dentro do projeto) ---------- */
+function logoField(d){
+  const file=h('input',{type:'file',id:'pm-logo',class:'pj-logo-file',accept:'image/png,image/jpeg,image/webp,image/svg+xml'});
+  file.addEventListener('change',()=>{
+    const f=file.files&&file.files[0]; if(!f) return;
+    readLogo(f).then(url=>{ d.logo=url; renderM(); toast('Logo carregado. Salve o projeto para gravar.'); },e=>toast(e.message||'Não foi possível ler a imagem'));
+  });
+  return h('div',{class:'field'},h('span',{class:'sec-label'},'Logo do cliente'),
+    h('div',{class:'pj-logo-row'},
+      h('div',{class:'pj-logo-prev'},d.logo?h('img',{src:d.logo,alt:'Logo do cliente'}):h('span',null,'Sem logo')),
+      h('label',{class:'btn',for:'pm-logo'},d.logo?'Trocar imagem':'Enviar imagem'),file,
+      d.logo?h('button',{type:'button',class:'btn-mini',onclick:()=>{ d.logo=''; renderM(); }},'Remover'):null),
+    h('p',{class:'m-note'},'PNG, JPG, WEBP ou SVG. Aparece na página do cliente, ao lado do logo da Remind. O fundo da página é escuro: prefira a versão clara do logo.'));
+}
+function readLogo(f){
+  return new Promise((ok,fail)=>{
+    if(!/^image\/(png|jpeg|webp|svg\+xml)$/.test(f.type)) return fail(new Error('Use uma imagem PNG, JPG, WEBP ou SVG'));
+    const rd=new FileReader();
+    rd.onerror=()=>fail(new Error('Não foi possível ler a imagem'));
+    rd.onload=()=>{
+      const src=rd.result;
+      if(f.type==='image/svg+xml'){ return src.length<=200000?ok(src):fail(new Error('SVG muito grande (máx. 150 KB)')); }
+      const img=new Image();
+      img.onerror=()=>fail(new Error('Não foi possível ler a imagem'));
+      img.onload=()=>{
+        const k=Math.min(1,600/img.width,240/img.height);
+        const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(img.width*k)); c.height=Math.max(1,Math.round(img.height*k));
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+        let url=c.toDataURL('image/png');
+        if(url.length>300000) url=c.toDataURL('image/webp',0.9);
+        url.length>400000?fail(new Error('Imagem muito grande. Tente um arquivo menor.')):ok(url);
+      };
+      img.src=src;
+    };
+    rd.readAsDataURL(f);
+  });
 }
 /* ---------- leitura da proposta (proposta.rmnd.com.br) ----------
    A proposta guarda os dados num objeto "var PROPOSTA = {...}" dentro da página.
@@ -704,7 +756,7 @@ function saveInfo(){
   if(d.inicio&&d.fim&&d.fim<d.inicio){ document.getElementById('pm-fim').focus(); toast('A data final está antes do início'); return; }
   const valor=+String(d.valor).replace(',','.')||0;
   if(valor>0&&!d.primeiro){ document.getElementById('pm-primeiro').focus(); toast('Informe a data do 1º recebimento'); return; }
-  const base={nome:d.nome.trim(),cliente:d.cliente.trim(),clienteId:d.clienteId||clientIdOf(d.cliente),inicio:d.inicio,fim:d.fim,links:linksOf(d)};
+  const base={logo:d.logo||'',nome:d.nome.trim(),cliente:d.cliente.trim(),clienteId:d.clienteId||clientIdOf(d.cliente),inicio:d.inicio,fim:d.fim,links:linksOf(d)};
   const isNew=M.id==='new';
   const id=isNew?'p'+newId().slice(1):M.id;
   const before=isNew?{}:P[id];

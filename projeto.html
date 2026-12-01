@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>REMIND · Projeto</title>
-<link rel="icon" type="image/x-icon" href="favicon.ico">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="projetos.css">
+<link rel="stylesheet" href="/projetos.css">
 <style>
 :root{color-scheme:dark;--bg:#121316;--panel:#17181b;--colbg:#0d0e10;--card:#1f2023;--card-2:#2a2b2f;--line:#2a2b30;--fg:#e8e8ea;--muted:#8c8d93;--faint:#5d5e64;--white:#fff;--c-backlog:#2f8fdc;--ok:#2fb37a;--danger:#f0525f;--font:"Montserrat",system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
 *{box-sizing:border-box}
@@ -19,35 +19,47 @@ body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font-family:
 :focus-visible{outline:2px solid #fff;outline-offset:2px}
 .pub{max-width:1480px;margin:0 auto;padding:56px max(40px,env(safe-area-inset-right,0px)) 64px max(40px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:48px}
 .pub-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.pub-logo{display:flex;align-items:center;gap:24px;min-width:0}
 .pub-logo img{width:120px;height:auto;display:block}
+.pub-sep{width:1px;align-self:stretch;min-height:36px;background:#3a3b41}
+.pub-logo img.pub-cli{width:auto;max-width:180px;max-height:48px;object-fit:contain}
 .pub-upd{font-size:12.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
 .pub-msg{background:var(--panel);border-radius:14px;padding:40px 20px;text-align:center;color:var(--muted);margin:0}
 .pub-foot{font-size:11.5px;color:var(--faint);text-align:center}
-@media (max-width:820px){.pub{gap:28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-top:20px}.pub-logo img{width:96px}}
+@media (max-width:820px){.pub{gap:28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-top:20px}.pub-logo img{width:96px}.pub-logo{gap:16px}.pub-logo img.pub-cli{max-width:120px;max-height:36px}}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="firebase-config.js"></script>
+<script src="/firebase-config.js"></script>
 </head>
 <body>
 <div class="pub">
-  <header class="pub-head"><div class="pub-logo"><img src="logo.svg" alt="Remind" width="336" height="78"></div><span class="pub-upd" id="upd"></span></header>
+  <header class="pub-head"><div class="pub-logo"><img src="/logo.svg" alt="Remind" width="336" height="78"><span class="pub-sep" id="cli-sep" hidden></span><img id="cli-logo" class="pub-cli" alt="" hidden></div><span class="pub-upd" id="upd"></span></header>
   <main id="root"><p class="pub-msg">Carregando o projeto…</p></main>
   <p class="pub-foot">Página do projeto com a Remind. Dúvidas? Fale com a gente pelo contato acima.</p>
 </div>
-<script src="projetos.js"></script>
+<script src="/projetos.js"></script>
 <script>
 (function(){
   const root=document.getElementById('root');
   const msg=t=>{ const p=document.createElement('p'); p.className='pub-msg'; p.textContent=t; root.replaceChildren(p); };
-  const t=new URLSearchParams(location.search).get('p')||'';
-  if(!/^[A-Za-z0-9]{16,40}$/.test(t)){ msg('Link inválido. Peça um novo link para a Remind.'); return; }
+  const V=window.PROJ_VIEW, q=new URLSearchParams(location.search);
+  // Link amigável (/cliente/projeto chega aqui pelo 404.html como ?s=cliente/projeto) ou link antigo (?p=token).
+  const slug=(q.get('s')||'').toLowerCase(), t=q.get('p')||'';
+  let doc='';
+  if(V.SLUG_RE.test(slug)){ doc=V.slugDoc(slug); history.replaceState(null,'','/'+slug); }
+  else if(/^[A-Za-z0-9]{16,40}$/.test(t)) doc=t;
+  if(!doc){ msg('Link inválido. Peça um novo link para a Remind.'); return; }
   try{ firebase.initializeApp(window.FIREBASE_CONFIG); }catch(e){}
-  firebase.firestore().collection('projetosPublic').doc(t).get().then(s=>{
+  firebase.firestore().collection('projetosPublic').doc(doc).get().then(s=>{
     if(!s.exists){ msg('Projeto não encontrado. Peça um novo link para a Remind.'); return; }
     const d=s.data();
     root.replaceChildren(window.PROJ_VIEW.page(d,d.remind,{editable:false}));
     document.title='REMIND · '+(d.nome||'Projeto');
+    if(d.logo&&/^data:image\/(png|jpeg|webp|svg\+xml)[;,]/.test(d.logo)){
+      const im=document.getElementById('cli-logo'); im.src=d.logo; im.alt=d.cliente||'Cliente';
+      im.hidden=false; document.getElementById('cli-sep').hidden=false;
+    }
     if(d.atualizadoEm){ const x=new Date(d.atualizadoEm); document.getElementById('upd').textContent='Atualizado em '+x.toLocaleDateString('pt-BR'); }
   }).catch(()=>msg('Não foi possível carregar o projeto agora. Tente de novo em instantes.'));
 })();

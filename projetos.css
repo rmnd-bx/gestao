@@ -20,7 +20,7 @@
 .pj-card-name{display:block;font-size:17px;font-weight:700;color:var(--white);line-height:1.3;margin-top:6px;overflow-wrap:anywhere}
 .pj-card-mid{display:flex;align-items:center;gap:14px;min-width:0}
 .pj-card-info{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:13px;font-weight:600}
-.pj-card-info small{font-size:11.5px;color:var(--muted);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pj-card-info small{font-size:11.5px;color:var(--muted);font-weight:500;line-height:1.4;overflow-wrap:anywhere}
 .pj-card-foot{margin-top:auto;display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;font-variant-numeric:tabular-nums}
 .pj-card-foot svg{width:14px;height:14px}
 .pj-card-foot .pj-tag{margin-left:auto}
@@ -94,6 +94,12 @@ label.pj-step:hover{background:var(--card)}
 }
 
 /* Leitura da proposta no cadastro do projeto */
+.pj-logo-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pj-logo-prev{width:150px;height:64px;border-radius:10px;background:var(--bg,#121316);border:1px solid var(--line);display:grid;place-items:center;padding:8px;flex:none}
+.pj-logo-prev img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.pj-logo-prev span{font-size:11.5px;color:var(--muted)}
+.pj-logo-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.pj-logo-row .btn:focus-within{outline:2px solid #fff;outline-offset:2px}
 .pj-prop{margin-top:4px;display:flex;flex-direction:column;gap:8px}
 .pj-prop:empty{display:none}
 .m-note.err{color:var(--danger)}

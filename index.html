@@ -261,6 +261,13 @@ button.ed-row:hover{background:var(--card)}
 .ed-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .ed-actions .hint{font-size:12px;color:var(--muted)}
 .fields.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.modal.wide{max-width:820px}
+.batch-hint{margin:0;font-size:12.5px;color:var(--muted);line-height:1.5}
+.batch-rows{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto}
+.batch-row{display:grid;grid-template-columns:150px minmax(0,1fr) 120px 32px;gap:8px;align-items:center}
+.batch-row.head{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.batch-row .icon-btn{width:32px;height:32px}
+@media (max-width:640px){ .batch-row{grid-template-columns:1fr 32px} .batch-row .b-title{grid-column:1/-1;order:-1} .batch-row.head{display:none} }
 @media (max-width:820px){
   .ed-wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
   .ed-row{grid-template-columns:78px minmax(0,1fr) auto;gap:12px;padding-inline:14px}
@@ -404,6 +411,10 @@ button.ed-row:hover{background:var(--card)}
       </div>
       <span class="spacer"></span>
       <span class="status-note" id="ed-note">Carregando conteúdos…</span>
+      <button type="button" class="btn" id="ed-batch">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>
+        Cadastrar em lote
+      </button>
       <button type="button" class="btn btn-primary" id="ed-new">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         Novo conteúdo
@@ -631,7 +642,12 @@ function renderModal(fresh){
 
   const foot=h('div',{class:'m-foot'});
   if(!isNew) foot.append(h('button',{type:'button',class:'link-danger',onclick:doDeleteTask},'Excluir'));
-  foot.append(h('span',{class:'spacer'}),h('button',{type:'button',class:'btn btn-primary',onclick:isNew?doCreate:doSave},'Salvar'));
+  foot.append(h('span',{class:'spacer'}));
+  // Conta a pagar criada pelo Financeiro: "Pago" conclui a tarefa e dá baixa na conta.
+  const PT=window.APP.payTask;
+  if(!isNew&&t.status!=='concluido'&&PT&&PT.is(openId,t))
+    foot.append(h('button',{type:'button',class:'btn act-done',onclick:doPaid},h('span',{html:ICON.check,'aria-hidden':'true',style:'display:flex'}),'Pago'));
+  foot.append(h('button',{type:'button',class:'btn btn-primary',onclick:isNew?doCreate:doSave},'Salvar'));
 
   const modal=h('div',{class:'modal',role:'dialog','aria-modal':'true','aria-labelledby':'f-title'},
     h('div',{class:'m-head'},
@@ -664,6 +680,16 @@ function doSave(){
   if(t.status==='concluido'&&before.status!=='concluido') t.completedAt=new Date().toISOString();
   if(t.status!==before.status){ const col=COLS.find(x=>x.id===t.status); log+=' · movida para '+(col?col.name:t.status); }
   persist(id,withLog(t,log)); closeModal(); toast('Tarefa salva');
+}
+function doPaid(){
+  const id=openId; if(!tasks[id]) return;
+  const ok=window.APP.payTask.pay(id,tasks[id]);
+  let t=merged();
+  const c=readComment();
+  if(c) t=withComment(t,c,'concluido');
+  t={...t,status:'concluido',blockReason:'',completedAt:new Date().toISOString()};
+  persist(id,withLog(t,ok?'Conta paga · baixa no Financeiro':'Marcada como paga (conta não encontrada no Financeiro)'));
+  closeModal(); toast(ok?'Conta paga: tarefa concluída e baixa feita no Financeiro':'Tarefa concluída. A conta não foi encontrada no Financeiro');
 }
 function doDeleteTask(){
   const t=tasks[openId]; if(!t) return;
@@ -729,7 +755,7 @@ document.querySelectorAll('#todo-filter button').forEach(b=>b.addEventListener('
   try{ localStorage.setItem('remind-kanban-filter',filter); }catch(e){}
   render();
 }));
-document.addEventListener('keydown',e=>{ if(e.key!=='Escape') return; if(openId) closeModal(); if(edOpen) edClose(); });
+document.addEventListener('keydown',e=>{ if(e.key!=='Escape') return; if(openId) closeModal(); if(edOpen) edClose(); if(batchIsOpen) batchClose(); });
 try{ const f=localStorage.getItem('remind-kanban-filter'); if(f) document.querySelector('#todo-filter button[data-f="'+f+'"]')?.click(); }catch(e){}
 
 /* =================== EDITORIAL =================== */
@@ -901,7 +927,7 @@ function edRenderModal(fresh){
   const foot=h('div',{class:'m-foot'},
     isNew?null:h('button',{type:'button',class:'link-danger',onclick:doDeletePost},'Excluir'),
     h('span',{class:'spacer'}),
-    postedBtn,taskBtn,
+    isNew?null:postedBtn,isNew?null:taskBtn,
     h('button',{type:'button',class:'btn btn-primary',onclick:doSavePost},'Salvar'));
   const modal=h('div',{class:'modal',role:'dialog','aria-modal':'true','aria-labelledby':'e-title'},
     h('div',{class:'m-head'},
@@ -960,6 +986,77 @@ function doDeletePost(){
   if(!confirm('Excluir o conteúdo "'+(p.title||'Sem assunto')+'"? Isso não pode ser desfeito.')) return;
   edRemove(edOpen); edClose(); toast('Conteúdo excluído');
 }
+/* ----- cadastro em lote ----- */
+let batchIsOpen=false, batchRows=[];
+// "dd/mm[/aaaa] assunto" ou "aaaa-mm-dd<TAB>assunto" -> {date,title}
+function parseBatchLine(line){
+  line=line.trim(); if(!line) return null;
+  let m=line.match(/^(\d{4})-(\d{2})-(\d{2})[\s;,|–-]*(.*)$/);
+  if(m) return {date:m[1]+'-'+m[2]+'-'+m[3],title:m[4].trim()};
+  m=line.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?[\s;,|–-]*(.*)$/);
+  if(m){
+    const n=new Date(); let y=m[3]?Number(m[3]):n.getFullYear(); if(y<100) y+=2000;
+    const mo=Number(m[2]), d=Number(m[1]);
+    if(!m[3]&&mo<n.getMonth()+1) y++;   // sem ano e o mês já passou: ano que vem
+    if(mo>=1&&mo<=12&&d>=1&&d<=31) return {date:y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0'),title:m[4].trim()};
+  }
+  return {date:'',title:line};
+}
+function batchBlank(){ const last=batchRows[batchRows.length-1]; return {date:'',title:'',owner:last?last.owner:(lastAuthor()||'Danilo')}; }
+function batchOpen(){ batchIsOpen=true; batchRows=[]; batchRows=[batchBlank(),batchBlank(),batchBlank()]; batchRender(0); }
+function batchClose(){ batchIsOpen=false; document.getElementById('modal-root').replaceChildren(); }
+function batchRead(){
+  document.querySelectorAll('.batch-row[data-i]').forEach(r=>{
+    const i=Number(r.dataset.i), q=c=>r.querySelector(c);
+    batchRows[i]={date:q('.b-date').value,title:q('.b-title').value,owner:q('.b-owner').value};
+  });
+}
+function batchRender(focusI){
+  const root=document.getElementById('modal-root');
+  const rows=batchRows.map((b,i)=>h('div',{class:'batch-row','data-i':i},
+    h('input',{class:'input b-date',type:'date',value:b.date,'aria-label':'Data da postagem, linha '+(i+1)}),
+    h('input',{class:'input b-title',value:b.title,placeholder:'Assunto do conteúdo','aria-label':'Assunto, linha '+(i+1),
+      onpaste:e=>{
+        const txt=(e.clipboardData||window.clipboardData).getData('text');
+        const lines=txt.split(/\r?\n/).map(parseBatchLine).filter(Boolean);
+        if(!lines.length||(lines.length<2&&!lines[0].date)) return;   // colagem simples: o navegador cola normal
+        e.preventDefault(); batchRead();
+        const owner=batchRows[i].owner;
+        const fresh=lines.map(l=>({date:l.date||batchRows[i].date,title:l.title,owner}));
+        batchRows.splice(i,1,...fresh);
+        batchRows=batchRows.filter(x=>x.title||x.date);
+        batchRows.push(batchBlank());
+        batchRender(); toast(fresh.length===1?'1 linha colada':fresh.length+' linhas coladas');
+      },
+      onkeydown:e=>{ if(e.key==='Enter'){ e.preventDefault(); batchRead(); batchRows.splice(i+1,0,{...batchBlank(),owner:batchRows[i].owner,date:batchRows[i].date}); batchRender(i+1); } }}),
+    h('select',{class:'input b-owner','aria-label':'Responsável, linha '+(i+1)},PEOPLE.map(o=>h('option',{value:o,selected:o===b.owner?'selected':null},o))),
+    h('button',{type:'button',class:'icon-btn','aria-label':'Remover linha '+(i+1),html:ICON.x,onclick:()=>{ batchRead(); batchRows.splice(i,1); if(!batchRows.length) batchRows.push(batchBlank()); batchRender(); }})));
+  const modal=h('div',{class:'modal wide',role:'dialog','aria-modal':'true','aria-labelledby':'b-head'},
+    h('div',{class:'m-head'},h('h2',{class:'m-title',id:'b-head',style:'font-size:18px;font-weight:700'},'Cadastrar conteúdos em lote'),
+      h('button',{type:'button',class:'icon-btn','aria-label':'Fechar',html:ICON.x,onclick:batchClose})),
+    h('div',{class:'m-body'},
+      h('p',{class:'batch-hint'},'Uma linha por conteúdo; Enter cria a próxima. Também dá para colar uma lista inteira (de planilha ou texto) no campo Assunto, um conteúdo por linha, com a data na frente: "15/12 Assunto do post".'),
+      h('div',{class:'batch-rows'},h('div',{class:'batch-row head'},h('span',null,'Postagem'),h('span',null,'Assunto'),h('span',null,'Responsável'),h('span')),rows),
+      h('div',null,h('button',{type:'button',class:'btn-mini',onclick:()=>{ batchRead(); batchRows.push(batchBlank()); batchRender(batchRows.length-1); }},'+ Adicionar linha'))),
+    h('div',{class:'m-foot'},h('span',{class:'spacer'}),
+      h('button',{type:'button',class:'btn',onclick:batchClose},'Cancelar'),
+      h('button',{type:'button',class:'btn btn-primary',onclick:batchSave},'Cadastrar conteúdos')));
+  const ov=h('div',{class:'overlay',onclick:e=>{ if(e.target===ov) batchClose(); }},modal);
+  root.replaceChildren(ov);
+  if(focusI!=null){ const el=root.querySelector('.batch-row[data-i="'+focusI+'"] .b-title'); if(el) el.focus(); }
+}
+function batchSave(){
+  batchRead();
+  const list=batchRows.filter(b=>b.title.trim());
+  if(!list.length){ toast('Preencha o assunto de pelo menos um conteúdo'); return; }
+  const now=Date.now();
+  list.forEach((b,k)=>{
+    const at=new Date(now+k).toISOString();
+    edPersist(newId(),{title:b.title.trim(),date:b.date,owner:validOwner(b.owner),folder:'',checklist:{},createdAt:at,updatedAt:at});
+  });
+  try{ localStorage.setItem('remind-kanban-author',list[list.length-1].owner); }catch(e){}
+  batchClose(); toast(list.length===1?'1 conteúdo cadastrado':list.length+' conteúdos cadastrados');
+}
 function copyFolder(){
   const v=document.getElementById('e-folder').value.trim();
   if(!v){ toast('Nenhum caminho para copiar'); return; }
@@ -996,6 +1093,7 @@ function go(route){
 }
 window.addEventListener('hashchange',()=>go(location.hash.slice(1)));
 document.getElementById('ed-new').addEventListener('click',()=>edOpenModal('new',''));
+document.getElementById('ed-batch').addEventListener('click',()=>batchOpen());
 document.querySelectorAll('#ed-views button').forEach(b=>b.addEventListener('click',()=>setEdView(b.dataset.v)));
 try{ const v=localStorage.getItem('remind-editorial-view'); if(v==='list'||v==='cal') edView=v; }catch(e){}
 go(location.hash.slice(1));
