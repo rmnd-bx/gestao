@@ -203,14 +203,14 @@ function viewGeral(){
   const taxBtn=h('button',{type:'button',class:'btn-mini',onclick:()=>openM('config')},(cfg.taxRate||0)+'%');
   // Números do ano inteiro (previsto); os do mês ficam na aba Receitas.
   const realized=yt.entGot-yt.saiGot;
-  const row1=h('div',{class:'fin-grid'},
-    tile('Saldo atual na conta',brl0(bal),cfg.balanceAt?'ajustado em '+fmtDate(cfg.balanceAt.slice(0,10)).slice(0,5):'informe o saldo',{btn:balBtn,neg:bal<0}),
-    tile('Despesas do ano · '+year,brl0(yt.sai),'/ pago '+brl0(yt.saiGot),{bar:yt.sai?yt.saiGot/yt.sai*100:0}),
-    healthTile);
-  const row2=h('div',{class:'fin-grid four'},
+  const row1=h('div',{class:'fin-grid four'},
     tile('Faturamento total do ano · '+year,brl0(yt.ent),'/ recebido '+brl0(yt.entGot),{bar:yt.ent?yt.entGot/yt.ent*100:0}),
+    tile('Despesas do ano · '+year,brl0(yt.sai),'/ pago '+brl0(yt.saiGot),{bar:yt.sai?yt.saiGot/yt.sai*100:0}),
+    tile('Saldo atual na conta',brl0(bal),cfg.balanceAt?'ajustado em '+fmtDate(cfg.balanceAt.slice(0,10)).slice(0,5):'informe o saldo',{btn:balBtn,neg:bal<0}),
+    healthTile);
+  const row2=h('div',{class:'fin-grid'},
     tile('Impostos do ano · '+year,brl0(yt.imp),'DAS, DARF e outros',{btn:cfg.taxRate?taxBtn:null}),
-    tile('Margem líquida do ano · '+year,pct(yt.margem),'/ receita '+brl0(yt.ent),{neg:yt.margem<0,bar:isFinite(yt.margem)?yt.margem*100:0}),
+    tile('Margem líquida do ano · '+year,pct(yt.margem),'/ receita '+brl0(yt.ent),{neg:yt.margem<0}),
     tile('Resultado líquido do ano · '+year,brl0(yt.res),'/ realizado '+brl0(realized),{neg:yt.res<0}));
 
   // Evolução: 12 meses terminando no mês atual. Projeção: 12 meses começando no mês atual. Setas andam 1 mês.
