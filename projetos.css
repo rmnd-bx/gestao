@@ -37,6 +37,23 @@ button.pj-irow:hover{background:var(--card)}
 .pj-irow .nm{font-weight:700;color:var(--white);overflow-wrap:anywhere}
 .pj-irow .c{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+.pj-kick{min-height:0;padding:20px 32px 24px;gap:14px}
+.pj-kick-count{font-size:12px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.pj-kick-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.pj-kick-i,.pj-kick-add{display:flex;align-items:center;gap:14px;min-height:48px;padding:6px 0;border-bottom:1px solid var(--line)}
+.pj-kick-i:last-child{border-bottom:0}
+.pj-kick-add{border-bottom:0;padding-top:10px}
+.pj-kick-n{width:24px;flex:none;font-size:12px;font-weight:700;color:var(--faint);font-variant-numeric:tabular-nums}
+.pj-kick-i input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--ok);flex:none;cursor:pointer}
+.pj-kick-t,.pj-kick-in{flex:1;min-width:0;font:600 13.5px/1.45 var(--font);color:var(--fg);overflow-wrap:anywhere}
+.pj-kick-in{background:transparent;border:1px solid transparent;border-radius:8px;padding:7px 10px;margin-left:-10px}
+.pj-kick-in:hover{border-color:var(--line)}
+.pj-kick-in:focus{outline:none;border-color:#5d5e64;background:var(--card)}
+.pj-kick-i.done .pj-kick-t,.pj-kick-i.done .pj-kick-in{color:var(--muted);text-decoration:line-through}
+.pj-kick-i .icon-btn{opacity:.55;flex:none}
+.pj-kick-i:hover .icon-btn,.pj-kick-i .icon-btn:focus-visible{opacity:1}
+.pj-kick-add .input{flex:1;min-width:0}
+@media (max-width:820px){ .pj-kick{padding:14px 18px 18px} .pj-kick-add{flex-wrap:wrap} .pj-kick-add .pj-kick-n{display:none} .pj-kick-add .btn{width:100%;justify-content:center} }
 /* Etapas */
 .pj-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .pj-step{display:flex;align-items:center;gap:12px;padding:10px;border-radius:8px}

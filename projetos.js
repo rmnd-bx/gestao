@@ -206,8 +206,44 @@ function page(p,cfg,opt){
     bar(IC.insta,'Instagram',instaUrl(cfg.insta),'',editRemind),
     bar(IC.music,'Playlist',safeUrl(cfg.playlist),'Spotify',editRemind)],ed,'pj-bars');
 
+  // Tarefas de kickoff: checklist numerado do que o cliente precisa fazer.
+  const kick=Array.isArray(p.kickoff)?p.kickoff:[];
+  let kickSec=null;
+  if(kick.length||ed){
+    const kd=kick.filter(k=>k.done).length;
+    const save=next=>opt.onKickoff&&opt.onKickoff(next);
+    const items=kick.map((k,i)=>{
+      const num=h('span',{class:'pj-kick-n'},String(i+1).padStart(2,'0'));
+      if(!ed) return h('li',{class:'pj-kick-i'+(k.done?' done':'')},num,
+        h('span',{class:'pj-tick'+(k.done?' on':''),html:k.done?IC.check:''}),
+        h('span',{class:'pj-kick-t'},k.text||''));
+      const cb=h('input',{type:'checkbox',checked:k.done?'checked':null,'aria-label':'Tarefa '+(i+1)+' feita',
+        onchange:()=>save(kick.map(x=>x.id===k.id?{...x,done:!x.done,doneAt:x.done?null:new Date().toISOString()}:x))});
+      const tx=h('input',{class:'pj-kick-in',value:k.text||'','aria-label':'Texto da tarefa '+(i+1)});
+      tx.addEventListener('change',()=>{ const v=tx.value.trim(); if(!v){ tx.value=k.text||''; return; } if(v!==k.text) save(kick.map(x=>x.id===k.id?{...x,text:v}:x)); });
+      tx.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); tx.blur(); } });
+      return h('li',{class:'pj-kick-i'+(k.done?' done':'')},num,cb,tx,
+        h('button',{type:'button',class:'icon-btn','aria-label':'Remover tarefa '+(i+1),title:'Remover',html:IC.x,
+          onclick:()=>{ if(confirm('Remover a tarefa "'+(k.text||'')+'"?')) save(kick.filter(x=>x.id!==k.id)); }}));
+    });
+    let add=null;
+    if(ed){
+      const ni=h('input',{class:'input',id:'pj-kick-new',placeholder:'Nova tarefa para o cliente. Ex.: Enviar o logo atual em vetor','aria-label':'Nova tarefa de kickoff'});
+      const push=()=>{ const v=ni.value.trim(); if(!v){ ni.focus(); return; }
+        save([...kick,{id:'k'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),text:v,done:false}]);
+        const again=document.getElementById('pj-kick-new'); if(again) again.focus(); };
+      ni.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); push(); } });
+      add=h('div',{class:'pj-kick-add'},h('span',{class:'pj-kick-n'},String(kick.length+1).padStart(2,'0')),ni,
+        h('button',{type:'button',class:'btn',onclick:push},h('span',{html:IC.plus,style:'display:flex'}),'Adicionar'));
+    }
+    kickSec=h('section',{class:'pj-group'},
+      h('div',{class:'pj-group-head'},h('h3',null,'Tarefas de kickoff'),kick.length?h('span',{class:'pj-kick-count'},kd+' de '+kick.length+' feitas'):null),
+      h('div',{class:'pj-board pj-kick'},
+        kick.length?h('ol',{class:'pj-kick-list'},items):h('p',{class:'pj-muted'},'Nenhuma tarefa ainda. Liste aqui o que o cliente precisa fazer para o projeto começar.'),
+        add));
+  }
   const hr=()=>h('hr',{class:'pj-div'});
-  return h('div',{class:'pj-page fill'+(ed?'':' pub-mode')},top,hr(),board,
+  return h('div',{class:'pj-page fill'+(ed?'':' pub-mode')},top,hr(),kickSec?[kickSec,hr()]:null,board,
     links?[hr(),links]:null,
     contato||mais?[hr(),h('div',{class:'pj-duo'},contato,mais)]:null);
 }
@@ -239,6 +275,7 @@ function mirrorOf(p){
   return {cliente:p.cliente||'',nome:p.nome||'',inicio:p.inicio||'',fim:p.fim||'',
     etapas:(p.etapas||[]).map(s=>({id:s.id,nome:s.nome||'',ini:s.ini||'',fim:s.fim||'',done:!!s.done})),
     links:{miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''},
+    kickoff:(Array.isArray(p.kickoff)?p.kickoff:[]).map(k=>({id:k.id,text:k.text||'',done:!!k.done})),
     logo:p.logo||'',remind:{...DEFAULT_CFG,...cfg},atualizadoEm:nowIso()};
 }
 function mirrorIds(p){ const ids=[]; if(p.publicToken) ids.push(p.publicToken); if(p.publicSlug&&SLUG_RE.test(p.publicSlug)) ids.push(slugDoc(p.publicSlug)); return ids; }
@@ -358,7 +395,7 @@ function render(){
       B(p.status==='inativo'?'Reativar':'Marcar inativo','',toggleActive),
       B('Editar projeto','btn-primary',()=>openM('info',route)));
     root.replaceChildren(page(p,cfg,{editable:true,
-      onToggle:toggleStage,onEditStages:()=>openM('etapas',route),onEditInfo:()=>openM('info',route),onEditRemind:()=>openM('remind')}));
+      onKickoff:list=>{ const q=P[route]; if(q) put(route,{...q,kickoff:list}); },onToggle:toggleStage,onEditStages:()=>openM('etapas',route),onEditInfo:()=>openM('info',route),onEditRemind:()=>openM('remind')}));
     if(p.status==='inativo') root.firstChild.prepend(h('div',{class:'banner travado'},h('strong',null,'Projeto inativo'),h('p',null,'Ele fica na lista de inativos. Use "Reativar" para voltar aos ativos.')));
   }else{
     back.hidden=true;
