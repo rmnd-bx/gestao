@@ -94,7 +94,7 @@ label.pj-step:hover{background:var(--card)}
 .tl{--lab:320px;--dayw:30px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#3a3b41 transparent}
 .tl-in{position:relative;min-width:calc(var(--lab) + var(--days) * var(--dayw))}
 .tl-head,.tl-row{display:grid;grid-template-columns:var(--lab) minmax(0,1fr)}
-.tl-corner,.tl-lab{position:sticky;left:0;z-index:3;background:var(--panel)}
+.tl-corner,.tl-lab{position:sticky;left:0;z-index:6;background:var(--panel)}
 .tl-area{position:relative;min-width:0}
 .tl-mons{position:relative;height:24px}
 .tl-mon{position:absolute;top:0;padding-left:6px;font-size:12.5px;font-weight:700;color:var(--white);white-space:nowrap}
