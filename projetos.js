@@ -611,6 +611,44 @@ function openM(type,id){
   }
   renderM(true);
 }
+/* Arrastar para reordenar as etapas no "Editar etapas" (ou setas ↑ ↓ com a alça em foco). */
+function moveStage(d,from,to){
+  if(from===to||from<0||to<0||from>=d.rows.length) return false;
+  const [it]=d.rows.splice(from,1); d.rows.splice(Math.min(to,d.rows.length),0,it); return true;
+}
+function stageGrip(d,i){
+  const b=h('button',{type:'button',class:'pj-kick-grip',id:'pm-grip-'+i,title:'Arraste para reorganizar',
+    'aria-label':'Mover etapa '+(i+1)+'. Arraste ou use as setas para cima e para baixo',html:IC.grip});
+  let st=null;
+  const clear=()=>document.querySelectorAll('.pj-erow.drop-before,.pj-erow.drop-after').forEach(x=>x.classList.remove('drop-before','drop-after'));
+  b.addEventListener('pointerdown',e=>{ if(e.button!==0) return; e.preventDefault(); st={x:e.clientX,y:e.clientY,on:false,t:null}; b.setPointerCapture(e.pointerId); });
+  b.addEventListener('pointermove',e=>{
+    if(!st) return;
+    if(!st.on){ if(Math.abs(e.clientY-st.y)<4&&Math.abs(e.clientX-st.x)<4) return; st.on=true; b.closest('.pj-erow').classList.add('dragging'); document.body.classList.add('pj-dragging'); }
+    const el=document.elementFromPoint(e.clientX,e.clientY), rw=el&&el.closest('.pj-erow[data-i]');
+    if(!rw){ clear(); st.t=null; return; }
+    const rc=rw.getBoundingClientRect(), cls=e.clientY>rc.top+rc.height/2?'drop-after':'drop-before';
+    if(!rw.classList.contains(cls)){ clear(); rw.classList.add(cls); }
+    st.t={i:+rw.dataset.i,after:cls==='drop-after'};
+  });
+  const end=drop=>{
+    if(!st) return; const t=st.t, on=st.on; st=null; clear(); document.body.classList.remove('pj-dragging');
+    const rw=b.closest('.pj-erow'); if(rw) rw.classList.remove('dragging');
+    if(!drop||!on||!t) return;
+    let to=t.i+(t.after?1:0); if(to>i) to--;
+    if(moveStage(d,i,to)) renderM();
+  };
+  b.addEventListener('pointerup',()=>end(true));
+  b.addEventListener('pointercancel',()=>end(false));
+  b.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&st){ e.stopPropagation(); end(false); return; }
+    if(e.key!=='ArrowUp'&&e.key!=='ArrowDown') return;
+    e.preventDefault(); const to=i+(e.key==='ArrowUp'?-1:1);
+    if(to<0||to>=d.rows.length) return;
+    moveStage(d,i,to); renderM(); const g=document.getElementById('pm-grip-'+to); if(g) g.focus();
+  });
+  return b;
+}
 function closeM(){ M=null; document.getElementById('modal-root').replaceChildren(); }
 function inp(obj,key,attrs){
   const el=h('input',{class:'input',id:'pm-'+key,value:obj[key]==null?'':obj[key],...(attrs||{})});
@@ -678,13 +716,12 @@ function renderM(fresh){
   }else if(M.type==='etapas'){
     title=h('h2',{class:'m-title as-text',id:'pm-t'},'Etapas do projeto');
     const rows=h('div',{class:'pj-erows'},
-      d.rows.length?h('div',{class:'pj-erow head'},h('span',null,'Etapa'),h('span',null,'Início'),h('span',null,'Fim'),h('span')):null,
+      d.rows.length?h('div',{class:'pj-erow head'},h('span'),h('span',null,'Etapa'),h('span',null,'Início'),h('span',null,'Fim'),h('span')):null,
       d.rows.map((s,i)=>{
         const nm=h('input',{class:'input nm-in',value:s.nome,placeholder:'Nome da etapa','aria-label':'Nome da etapa '+(i+1)}); nm.addEventListener('input',()=>{ s.nome=nm.value; });
         const a=h('input',{class:'input',type:'date',value:s.ini||'','aria-label':'Início da etapa '+(i+1)}); a.addEventListener('input',()=>{ s.ini=a.value; });
         const b=h('input',{class:'input',type:'date',value:s.fim||'','aria-label':'Fim da etapa '+(i+1)}); b.addEventListener('input',()=>{ s.fim=b.value; });
-        return h('div',{class:'pj-erow'},nm,a,b,h('div',{class:'pj-erow-act'},
-          i?h('button',{type:'button',class:'icon-btn','aria-label':'Subir etapa',title:'Subir',html:IC.up,onclick:()=>{ [d.rows[i-1],d.rows[i]]=[d.rows[i],d.rows[i-1]]; renderM(); }}):h('span',{class:'icon-gap'}),
+        return h('div',{class:'pj-erow','data-i':i},stageGrip(d,i),nm,a,b,h('div',{class:'pj-erow-act'},
           h('button',{type:'button',class:'icon-btn','aria-label':'Remover etapa',title:'Remover',html:IC.x,onclick:()=>{ d.rows.splice(i,1); renderM(); }})));
       }));
     const p=P[M.id]||{};
