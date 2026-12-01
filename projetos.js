@@ -94,10 +94,17 @@ function timeline(p,opt){
   const pc=n=>(n/D*100).toFixed(4)+'%';
   const days=[]; for(let i=0;i<D;i++){ const s=addDays(a,i), dt=parseD(s); days.push({s,d:dt.getDate(),wd:dt.getDay(),m:dt.getMonth(),y:dt.getFullYear()}); }
   const isWe=x=>x.wd===0||x.wd===6;
-  const mons=days.map((x,i)=>[x,i]).filter(([x,i])=>i===0||x.d===1)
+  // Recessos e feriados: dias apagados no cronograma.
+  const rec={};
+  (p.recessos||[]).forEach(r=>{ if(!r.ini) return; const f=r.fim&&r.fim>=r.ini?r.fim:r.ini; for(let d=r.ini;d<=f;d=addDays(d,1)) rec[d]=r.nome||'Recesso/feriado'; });
+  // Mês no topo: o primeiro rótulo some se o mês seguinte começa logo em seguida (evita sobrepor).
+  const starts=days.map((x,i)=>[x,i]).filter(([x,i])=>i===0||x.d===1);
+  const mons=starts.filter(([x,i],k)=>!(i===0&&starts[1]&&starts[1][1]<5))
     .map(([x,i])=>h('span',{class:'tl-mon',style:'left:'+pc(i)},MONTHS_L[x.m]+' '+x.y));
-  const dayEls=days.map((x,i)=>h('span',{class:'tl-day'+(isWe(x)?' we':'')+(x.s===today?' today':''),style:'left:'+pc(i)+';width:'+pc(1),title:fmtDate(x.s)},h('span',null,x.d)));
-  const shade=days.map((x,i)=>isWe(x)?h('span',{class:'tl-we',style:'left:'+pc(i)+';width:'+pc(1)}):null);
+  const dayEls=days.map((x,i)=>h('span',{class:'tl-day'+(isWe(x)?' we':'')+(rec[x.s]?' rec':'')+(x.s===today?' today':''),style:'left:'+pc(i)+';width:'+pc(1),
+    title:fmtDate(x.s)+(rec[x.s]?' · '+rec[x.s]:'')},h('span',null,x.d)));
+  const shade=days.map((x,i)=>isWe(x)&&!rec[x.s]?h('span',{class:'tl-we',style:'left:'+pc(i)+';width:'+pc(1)}):null);
+  const recEls=days.map((x,i)=>rec[x.s]?h('span',{class:'tl-rec',style:'left:'+pc(i)+';width:'+pc(1),title:rec[x.s]}):null);
   const ti=days.findIndex(x=>x.s===today);
   const rowEl=(s,num,isSub,onTog)=>{
     const state=stageState(s,today);
@@ -105,8 +112,9 @@ function timeline(p,opt){
       ? h('input',{type:'checkbox',checked:s.done?'checked':null,'aria-label':'Concluir '+(isSub?'subetapa ':'etapa ')+num+': '+s.nome,onchange:onTog})
       : h('span',{class:'pj-tick'+(s.done?' on':''),html:s.done?IC.check:''});
     const bar=s.ini&&s.fim
-      ? h('span',{class:'tl-bar '+state,style:'left:'+pc(Math.max(0,diffDays(a,s.ini)))+';width:'+pc(diffDays(s.ini,s.fim)+1),
-          title:num+'. '+s.nome+' · '+fmtDate(s.ini)+' a '+fmtDate(s.fim)+' · '+STATE_L[state]})
+      ? [h('span',{class:'tl-bar '+state,style:'left:'+pc(Math.max(0,diffDays(a,s.ini)))+';width:'+pc(diffDays(s.ini,s.fim)+1),
+          title:num+'. '+s.nome+' · '+fmtDate(s.ini)+' a '+fmtDate(s.fim)+' · '+STATE_L[state]}),
+         h('span',{class:'tl-dates',style:'left:'+pc(diffDays(a,s.fim)+1)},fmtShort(s.ini)+' → '+fmtShort(s.fim))]
       : h('span',{class:'tl-nodate'},'sem data');
     return h('div',{class:'tl-row'+(isSub?' sub':'')+(s.done?' done':'')},
       h(ed?'label':'div',{class:'tl-lab'},box,h('span',{class:'tl-n'},num),h('span',{class:'tl-nm'},s.nome)),
@@ -124,7 +132,8 @@ function timeline(p,opt){
         h('div',{class:'tl-area'},h('div',{class:'tl-mons'},mons),h('div',{class:'tl-days'},dayEls))),
       h('div',{class:'tl-rows'},
         h('div',{class:'tl-shade','aria-hidden':'true'},shade,ti>=0?h('span',{class:'tl-today',style:'left:'+pc(ti+.5)}):null),
-        rows)));
+        rows,
+        h('div',{class:'tl-recs','aria-hidden':'true'},recEls))));
   scroller.addEventListener('scroll',()=>{ tlScroll[key]=scroller.scrollLeft; },{passive:true});
   // Abre já mostrando o dia de hoje (ou onde a pessoa tinha parado).
   requestAnimationFrame(()=>{
@@ -135,7 +144,7 @@ function timeline(p,opt){
   });
   return h('div',{class:'tl-wrap'},scroller,
     h('div',{class:'legend tl-legend'},['done','now','late','next'].map(k=>h('span',null,h('i',{class:'tl-k '+k}),STATE_L[k])),
-      h('span',null,h('i',{class:'tl-k we'}),'Fim de semana')));
+      Object.keys(rec).length?h('span',null,h('i',{class:'tl-k rec'}),'Recesso/feriado'):null));
 }
 
 /* Página completa do projeto (estrutura do Figma "Site-RMND"). opt.editable liga os botões de edição (uso interno). */
@@ -441,6 +450,7 @@ function mirrorOf(p){
     links:{miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''},
     kickoff:(Array.isArray(p.kickoff)?p.kickoff:[]).map(k=>({id:k.id,text:k.text||'',done:!!k.done,
       sub:(Array.isArray(k.sub)?k.sub:[]).map(y=>({id:y.id,text:y.text||'',done:!!y.done}))})),
+    recessos:(p.recessos||[]).map(r=>({ini:r.ini||'',fim:r.fim||'',nome:r.nome||''})),
     objetivo:p.objetivo||'',logo:((clientes[p.clienteId]||{}).logo)||p.logo||'',remind:{...DEFAULT_CFG,...cfg},atualizadoEm:nowIso()};
 }
 function mirrorIds(p){ const ids=[]; if(p.publicToken) ids.push(p.publicToken); if(p.publicSlug&&SLUG_RE.test(p.publicSlug)) ids.push(slugDoc(p.publicSlug)); return ids; }
@@ -610,13 +620,29 @@ function openM(type,id){
         miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''}
       :{...fin,objetivo:'',nome:'',cliente:'',clienteId:'',inicio:todayStr(),fim:'',status:'ativo',miro:'',proposta:'',contrato:'',grupo:'',etapasTxt:''}};
   }else if(type==='etapas'){
-    M={type,id,draft:{rows:(P[id].etapas||[]).map(s=>({...s,sub:(s.sub||[]).map(x=>({...x}))})),paste:'',pasteOpen:!(P[id].etapas||[]).length}};
+    M={type,id,draft:{recessos:(P[id].recessos||[]).map(r=>({...r})),rows:(P[id].etapas||[]).map(s=>({...s,sub:(s.sub||[]).map(x=>({...x}))})),paste:'',pasteOpen:!(P[id].etapas||[]).length}};
   }else{
     M={type:'remind',draft:{...DEFAULT_CFG,...cfg}};
   }
   renderM(true);
 }
 /* Arrastar para reordenar as etapas no "Editar etapas" (ou setas ↑ ↓ com a alça em foco). */
+/* Recessos e feriados do projeto (dias apagados no cronograma). */
+function recessSection(d,p){
+  const list=d.recessos||(d.recessos=[]);
+  const rows=list.map((r,i)=>{
+    const a=h('input',{class:'input',type:'date',value:r.ini||'','aria-label':'Início do recesso '+(i+1)}); a.addEventListener('input',()=>{ r.ini=a.value; if(!r.fim||r.fim<r.ini){ r.fim=r.ini; b.value=r.ini; } });
+    const b=h('input',{class:'input',type:'date',value:r.fim||'','aria-label':'Fim do recesso '+(i+1)}); b.addEventListener('input',()=>{ r.fim=b.value; });
+    const n=h('input',{class:'input',value:r.nome||'',placeholder:'Ex.: Natal, recesso de fim de ano','aria-label':'Descrição do recesso '+(i+1)}); n.addEventListener('input',()=>{ r.nome=n.value; });
+    return h('div',{class:'pj-rrow'},a,b,n,h('button',{type:'button',class:'icon-btn','aria-label':'Remover recesso '+(i+1),title:'Remover',html:IC.x,onclick:()=>{ list.splice(i,1); renderM(); }}));
+  });
+  return h('div',{class:'subpanel pj-recess'},
+    h('div',{class:'desc-head'},h('span',{class:'sec-label'},'Recessos e feriados'+(list.length?' ('+list.length+')':'')),
+      h('button',{type:'button',class:'btn-mini',onclick:()=>{ const base=p.inicio&&p.inicio>todayStr()?p.inicio:todayStr(); list.push({id:'r'+newId().slice(1),ini:base,fim:base,nome:''}); renderM();
+        const ins=document.querySelectorAll('.pj-rrow input[type=date]'); const el=ins[ins.length-2]; if(el) el.focus(); }},'+ Recesso/feriado')),
+    rows.length?h('div',{class:'pj-rrows'},h('div',{class:'pj-rrow head'},h('span',null,'De'),h('span',null,'Até'),h('span',null,'Descrição'),h('span')),rows)
+      :h('p',{class:'m-note'},'Dias sem trabalho (feriados, recesso de fim de ano…) ficam apagados no cronograma.'));
+}
 function moveStage(d,from,to){
   if(from===to||from<0||to<0||from>=d.rows.length) return false;
   const [it]=d.rows.splice(from,1); d.rows.splice(Math.min(to,d.rows.length),0,it); return true;
@@ -754,7 +780,7 @@ function renderM(fresh){
         d.pasteOpen?null:h('button',{type:'button',class:'btn',onclick:()=>{ d.pasteOpen=true; renderM(); document.getElementById('pm-paste')?.focus(); }},'Colar da proposta'),
         p.links?.proposta?h('button',{type:'button',class:'btn',onclick:importIntoStages},'Importar da proposta'):null,
         p.links?.proposta?h('a',{class:'btn-mini',href:safeUrl(p.links.proposta),target:'_blank',rel:'noopener noreferrer'},'Abrir proposta'):null),
-      paste);
+      paste,recessSection(d,p));
     foot=h('div',{class:'m-foot'},h('span',{class:'spacer'}),h('button',{type:'button',class:'btn btn-primary',onclick:saveStages},'Salvar etapas'));
   }else{
     title=h('h2',{class:'m-title as-text',id:'pm-t'},'Links da Remind');
@@ -1033,7 +1059,9 @@ function saveStages(){
   const rows=M.draft.rows.map(s=>({...clean(s),sub:(s.sub||[]).map(clean).filter(x=>x.nome)})).filter(s=>s.nome);
   const bad=x=>x.ini&&x.fim&&x.fim<x.ini;
   if(rows.some(s=>bad(s)||s.sub.some(bad))){ toast('Alguma etapa ou subetapa termina antes de começar'); return; }
-  const next={...p,etapas:rows};
+  const recessos=(M.draft.recessos||[]).filter(r=>r.ini).map(r=>({id:r.id||('r'+newId().slice(1)),ini:r.ini,fim:r.fim&&r.fim>=r.ini?r.fim:r.ini,nome:(r.nome||'').trim()}))
+    .sort((x,y)=>x.ini<y.ini?-1:1);
+  const next={...p,etapas:rows,recessos};
   if(!next.fim){ const last=rows.flatMap(s=>[s.fim,...s.sub.map(x=>x.fim)]).filter(Boolean).sort().pop(); if(last) next.fim=last; }
   put(M.id,next); closeM(); toast('Etapas salvas');
 }
