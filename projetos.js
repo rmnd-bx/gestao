@@ -150,10 +150,11 @@ function page(p,cfg,opt){
     h('section',{class:'pj-hero'},
       h('span',{class:'pj-label'},p.cliente||'Cliente'),
       h('h2',null,p.nome||'Projeto'),
+      p.objetivo?h('p',{class:'pj-obj'},p.objetivo)
+        :ed?h('button',{type:'button',class:'btn-mini pj-obj-add',onclick:opt.onEditInfo},'+ Adicionar o objetivo do projeto'):null,
       h('div',{class:'pj-facts'},
         fact('Início',fmtDate(p.inicio)),
-        fact('Final estimado',fmtDate(p.fim)),
-        st.length?fact('Etapa atual',cur?cur.nome:'Projeto concluído'):null)),
+        fact('Final estimado',fmtDate(p.fim)))),
     h('section',{class:'pj-prog'},
       h('span',{class:'pj-label'},'Progresso'),
       ring(progressOf(p)),
@@ -276,7 +277,7 @@ function mirrorOf(p){
     etapas:(p.etapas||[]).map(s=>({id:s.id,nome:s.nome||'',ini:s.ini||'',fim:s.fim||'',done:!!s.done})),
     links:{miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''},
     kickoff:(Array.isArray(p.kickoff)?p.kickoff:[]).map(k=>({id:k.id,text:k.text||'',done:!!k.done})),
-    logo:p.logo||'',remind:{...DEFAULT_CFG,...cfg},atualizadoEm:nowIso()};
+    objetivo:p.objetivo||'',logo:p.logo||'',remind:{...DEFAULT_CFG,...cfg},atualizadoEm:nowIso()};
 }
 function mirrorIds(p){ const ids=[]; if(p.publicToken) ids.push(p.publicToken); if(p.publicSlug&&SLUG_RE.test(p.publicSlug)) ids.push(slugDoc(p.publicSlug)); return ids; }
 function makeSlug(id,p){
@@ -436,9 +437,9 @@ function openM(type,id){
     const p=id==='new'?null:P[id];
     const rec=p&&p.receitaId&&A.fin?A.fin.receita(p.receitaId):null;
     const fin=rec?{valor:String(rec.total||''),parcelas:String(rec.n||1),primeiro:rec.first||''}:{valor:'',parcelas:'1',primeiro:''};
-    M={type,id,draft:p?{...fin,logo:p.logo||'',nome:p.nome||'',cliente:p.cliente||'',clienteId:p.clienteId||'',inicio:p.inicio||'',fim:p.fim||'',status:p.status||'ativo',
+    M={type,id,draft:p?{...fin,objetivo:p.objetivo||'',logo:p.logo||'',nome:p.nome||'',cliente:p.cliente||'',clienteId:p.clienteId||'',inicio:p.inicio||'',fim:p.fim||'',status:p.status||'ativo',
         miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''}
-      :{...fin,logo:'',nome:'',cliente:'',clienteId:'',inicio:todayStr(),fim:'',status:'ativo',miro:'',proposta:'',contrato:'',grupo:'',etapasTxt:''}};
+      :{...fin,objetivo:'',logo:'',nome:'',cliente:'',clienteId:'',inicio:todayStr(),fim:'',status:'ativo',miro:'',proposta:'',contrato:'',grupo:'',etapasTxt:''}};
   }else if(type==='etapas'){
     M={type,id,draft:{rows:(P[id].etapas||[]).map(s=>({...s})),paste:'',pasteOpen:!(P[id].etapas||[]).length}};
   }else{
@@ -500,6 +501,7 @@ function renderM(fresh){
           t.addEventListener('input',()=>{ d.etapasTxt=t.value; }); return t; })(),
         h('p',{class:'m-note'},'Se a linha tiver a duração (dias, semanas ou meses), o cronograma é montado em sequência a partir da data de início. Sem duração, as etapas são divididas igualmente até a data final.'))
         :F('Link da proposta','proposta',inp(d,'proposta',{type:'url',placeholder:'https://…'})),
+      objField(d,isNew),
       h('div',{class:'fields two'},
         F('Mesa digital (Miro)','miro',inp(d,'miro',{type:'url',placeholder:'https://miro.com/…'})),
         F('Contrato','contrato',inp(d,'contrato',{type:'url',placeholder:'https://…'}))),
@@ -560,6 +562,30 @@ function renderM(fresh){
   const ov=h('div',{class:'overlay',onclick:e=>{ if(e.target===ov) closeM(); }},modal);
   document.getElementById('modal-root').replaceChildren(ov);
   if(M.type==='info'&&M.id==='new'){ paintProp(M.draft); if(fresh) document.getElementById('pm-proposta').focus(); }
+}
+/* ---------- objetivo do projeto (resumo tirado da proposta) ---------- */
+function objField(d,isNew){
+  const t=h('textarea',{class:'input',id:'pm-objetivo',rows:'3',maxlength:'400',placeholder:'Em uma ou duas frases, o que o projeto quer alcançar.'},d.objetivo||'');
+  t.addEventListener('input',()=>{ d.objetivo=t.value; });
+  const pull=!isNew&&(d.proposta||'').trim()?h('button',{type:'button',class:'btn-mini',onclick:async e=>{
+    const b=e.currentTarget; b.disabled=true; b.textContent='Lendo…';
+    try{ const pr=await readProposal(d.proposta); if(pr.objetivo){ d.objetivo=pr.objetivo; t.value=pr.objetivo; toast('Objetivo puxado da proposta'); } else toast('A proposta não tem o texto do projeto'); }
+    catch(x){ toast('Não consegui ler a proposta'); }
+    b.disabled=false; b.textContent='Puxar da proposta';
+  }},'Puxar da proposta'):null;
+  return h('div',{class:'field'},
+    h('div',{class:'desc-head'},h('label',{for:'pm-objetivo'},'Objetivo do projeto'),pull),
+    t,
+    h('p',{class:'m-note'},isNew?'Preenchido com o resumo da proposta, quando o link é lido. Aparece no topo da página do projeto e na do cliente.':'Aparece no topo da página do projeto e na do cliente.'));
+}
+// Primeira frase do texto "O projeto" da proposta, sem o "O projeto tem como objetivo".
+function summarizeObj(list){
+  let t=cleanTxt([].concat(list||[])[0]||''); if(!t) return '';
+  const m=t.match(/^.*?[.!?](?=\s+[A-ZÀ-Ú]|$)/); if(m) t=m[0];
+  t=t.replace(/^(o|este|esse|nosso)\s+projeto\s+(tem|ter[áa])\s+(como\s+)?(objetivo|prop[óo]sito|meta)\s+(de\s+|que\s+)?/i,'');
+  t=t.charAt(0).toUpperCase()+t.slice(1);
+  if(t.length>400) t=t.slice(0,397).replace(/\s+\S*$/,'')+'…';
+  return t;
 }
 /* ---------- logo do cliente (guardado como imagem reduzida dentro do projeto) ---------- */
 function logoField(d){
@@ -676,7 +702,7 @@ async function readProposal(url){
   else if((mm=pc.match(/(\d+)\s*x/i))) parcelas=+mm[1];
   const escopo=[].concat(P0.escopoFases||[]).map(n=>P0.fases&&P0.fases[n-1]&&cleanTxt(P0.fases[n-1].nome)).filter(Boolean);
   return {cliente:cleanTxt(P0.cliente),fases,semanas,valor:money(inv.avista),parcelas,parceladoTxt:cleanTxt(inv.parcelado),avistaTxt:cleanTxt(inv.avista),
-    nomeSug:escopo.join(' + '),social:Array.isArray(social)?social:null};
+    objetivo:summarizeObj(P0.projeto),nomeSug:escopo.join(' + '),social:Array.isArray(social)?social:null};
 }
 // Semana 1 começa na data de início. Se o início é segunda, a semana termina na sexta.
 function weekEnd(start,w){ return addDays(start,w*7-(parseD(start).getDay()===1?3:1)); }
@@ -727,6 +753,7 @@ async function importProposal(d){
   // Preenche o que estiver vazio no formulário.
   const setF=(k,v)=>{ if(v==null||v==='') return; d[k]=String(v); const el=document.getElementById('pm-'+k); if(el){ el.value=String(v); el.dispatchEvent(new Event('input')); } };
   if(!d.nome.trim()&&prop.nomeSug) setF('nome',prop.nomeSug);
+  if(!(d.objetivo||'').trim()&&prop.objetivo) setF('objetivo',prop.objetivo);
   if(!(+d.valor>0)&&prop.valor){ setF('valor',prop.valor); setF('parcelas',prop.parcelas); }
   if(!d.primeiro&&prop.valor){ setF('primeiro',d.inicio||todayStr()); d.primAuto=d.primeiro; }
   if(!d.clienteId&&prop.cliente){
@@ -793,7 +820,7 @@ function saveInfo(){
   if(d.inicio&&d.fim&&d.fim<d.inicio){ document.getElementById('pm-fim').focus(); toast('A data final está antes do início'); return; }
   const valor=+String(d.valor).replace(',','.')||0;
   if(valor>0&&!d.primeiro){ document.getElementById('pm-primeiro').focus(); toast('Informe a data do 1º recebimento'); return; }
-  const base={logo:d.logo||'',nome:d.nome.trim(),cliente:d.cliente.trim(),clienteId:d.clienteId||clientIdOf(d.cliente),inicio:d.inicio,fim:d.fim,links:linksOf(d)};
+  const base={objetivo:(d.objetivo||'').trim(),logo:d.logo||'',nome:d.nome.trim(),cliente:d.cliente.trim(),clienteId:d.clienteId||clientIdOf(d.cliente),inicio:d.inicio,fim:d.fim,links:linksOf(d)};
   const isNew=M.id==='new';
   const id=isNew?'p'+newId().slice(1):M.id;
   const before=isNew?{}:P[id];
