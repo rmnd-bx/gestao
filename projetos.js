@@ -559,7 +559,7 @@ function viewList(){
   if(ina.length){
     let open=false; try{ open=localStorage.getItem('remind-pj-inativos')==='1'; }catch(e){}
     const d=h('details',{class:'pj-inactive',open:open?'open':null},
-      h('summary',null,h('span',{class:'chev',html:IC.chev}),'Inativos',h('span',{class:'n'},ina.length)),
+      h('summary',null,h('span',{class:'chev',html:IC.chev}),'Concluídos',h('span',{class:'n'},ina.length)),
       h('div',{class:'pj-irow head'},h('span',null,'Cliente'),h('span',null,'Projeto'),h('span',null,'Progresso'),h('span',null,'Início'),h('span',null,'Final')),
       ina.map(([id,p])=>h('button',{type:'button',class:'pj-irow',onclick:()=>{ location.hash='#projetos/'+id; }},
         h('span',{class:'c'},p.cliente||'—'),h('span',{class:'nm'},p.nome||'Sem nome'),
@@ -585,12 +585,13 @@ function render(){
     }
     back.hidden=false;
     act.replaceChildren(
-      B('Página do cliente','',shareClient,IC.link),
-      B(p.status==='inativo'?'Reativar':'Marcar inativo','',toggleActive),
+      B('Abrir página do cliente','',openClient,IC.out),
+      B('Copiar link','',shareClient,IC.copy),
+      B(p.status==='inativo'?'Reabrir projeto':'Concluir projeto','',toggleActive,p.status==='inativo'?null:IC.check),
       B('Editar projeto','btn-primary',()=>openM('info',route)));
     root.replaceChildren(page(p,cfg,{editable:true,
       onKickoff:list=>{ const q=P[route]; if(q) put(route,{...q,kickoff:list}); },onToggle:toggleStage,onToggleSub:toggleSubStage,onEditStages:()=>openM('etapas',route),onEditInfo:()=>openM('info',route),onEditRemind:()=>openM('remind')}));
-    if(p.status==='inativo') root.firstChild.prepend(h('div',{class:'banner travado'},h('strong',null,'Projeto inativo'),h('p',null,'Ele fica na lista de inativos. Use "Reativar" para voltar aos ativos.')));
+    if(p.status==='inativo') root.firstChild.prepend(h('div',{class:'banner travado'},h('strong',null,'Projeto concluído'),h('p',null,'Ele fica na lista de concluídos. Use "Reabrir projeto" para voltar aos ativos.')));
   }else{
     back.hidden=true;
     act.replaceChildren(B('Links da Remind','',()=>openM('remind')),B('Novo projeto','btn-primary',()=>openM('info','new'),A.ICON.plus));
@@ -614,17 +615,29 @@ function toggleActive(){
   const p=P[route]; if(!p) return;
   const ina=p.status==='inativo';
   put(route,{...p,status:ina?'ativo':'inativo'});
-  toast(ina?'Projeto reativado':'Projeto marcado como inativo');
+  toast(ina?'Projeto reaberto':'Projeto concluído');
 }
 function clientLink(slug){ return new URL('/'+slug,location.href).href; }
-function shareClient(){
-  const p=P[route]; if(!p) return;
-  if(!pdb){ toast('A página do cliente só funciona com o sistema online'); return; }
+// Garante o link público do projeto (cria na primeira vez). Devolve {url, ready} ou null.
+function ensurePublic(){
+  const p=P[route]; if(!p) return null;
+  if(!pdb){ toast('A página do cliente só funciona com o sistema online'); return null; }
   let next=p;
   if(!next.publicToken) next={...next,publicToken:token()};
   if(!next.publicSlug) next={...next,publicSlug:makeSlug(route,next)};
-  if(next!==p) put(route,next);
-  const url=clientLink(next.publicSlug);
+  const ready=next!==p?put(route,next):Promise.resolve();
+  return {url:clientLink(next.publicSlug),ready,fresh:next!==p};
+}
+function openClient(){
+  const r=ensurePublic(); if(!r) return;
+  if(!r.fresh){ window.open(r.url,'_blank','noopener'); return; }
+  // Primeira vez: abre a aba já (evita bloqueio de pop-up) e carrega quando o link estiver gravado.
+  const w=window.open('','_blank'); if(w) w.opener=null;
+  r.ready.then(()=>{ if(w) w.location.href=r.url; else window.open(r.url,'_blank','noopener'); });
+}
+function shareClient(){
+  const r=ensurePublic(); if(!r) return;
+  const url=r.url;
   const done=()=>toast('Link da página do cliente copiado');
   (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(done,()=>{ prompt('Copie o link da página do cliente:',url); });
 }
@@ -741,8 +754,8 @@ function renderM(fresh){
         F('Cliente','cliente',clSel),
         isNew?F('Data de início','inicio',(()=>{ const el=inp(d,'inicio',{type:'date'}); el.addEventListener('input',()=>paintProp(d)); return el; })())
           :F('Situação','status',(()=>{ const s=h('select',{class:'input',id:'pm-status'},
-              h('option',{value:'ativo',selected:d.status!=='inativo'?'selected':null},'Ativo'),
-              h('option',{value:'inativo',selected:d.status==='inativo'?'selected':null},'Inativo'));
+              h('option',{value:'ativo',selected:d.status!=='inativo'?'selected':null},'Em andamento'),
+              h('option',{value:'inativo',selected:d.status==='inativo'?'selected':null},'Concluído'));
               s.addEventListener('change',()=>{ d.status=s.value; }); return s; })())),
       isNew?F('Data final estimada','fim',inp(d,'fim',{type:'date'}))
         :h('div',{class:'fields two'},
