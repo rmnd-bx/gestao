@@ -8,6 +8,12 @@
 .fin-grid.five{grid-template-columns:repeat(5,minmax(0,1fr))}
 .fin-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .fin-grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.fin-grid.dash{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(240px,.9fr)}
+.fin-grid.dash .health-tile{grid-column:4;grid-row:1 / span 2}
+.health-tile .health{flex-direction:column;align-items:center;text-align:center;margin:auto 0;gap:22px}
+.health-tile .health svg{width:148px;height:148px}
+.health-tile .health-txt{align-items:center;gap:8px}
+.health-tile .health-note{font-size:12.5px}
 .chart-nav{margin-left:auto;display:flex;align-items:center;gap:6px}
 .chart-nav .icon-btn{width:30px;height:30px}
 .fin-grid+.fin-grid,.fin-grid+.fin-sec,.fin-sec+.fin-sec{margin-top:12px}
@@ -101,9 +107,11 @@
 @media (max-width:1100px){
   .fin-grid.five{grid-template-columns:repeat(3,minmax(0,1fr))}
   .fin-grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fin-grid.dash{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fin-grid.dash .health-tile{grid-column:auto;grid-row:auto}
 }
 @media (max-width:820px){
-  .fin-grid,.fin-grid.five,.fin-grid.four,.fin-grid.two{grid-template-columns:1fr}
+  .fin-grid,.fin-grid.five,.fin-grid.four,.fin-grid.two,.fin-grid.dash{grid-template-columns:1fr}
   .tile{min-height:0}
   .fields.four{grid-template-columns:1fr}
 }

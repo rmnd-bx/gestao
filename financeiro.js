@@ -191,7 +191,7 @@ function viewGeral(){
   const avgOut=saiPast/monthsSoFar;
   const runway=avgOut>0?bal/avgOut:NaN;
   const state=!isFinite(ratio)&&!yt.ent?null:ratio>=1.2?['ok','Saudável']:ratio>=1?['warn','Atenção']:['bad','Crítico'];
-  const healthTile=h('div',{class:'tile'},
+  const healthTile=h('div',{class:'tile health-tile'},
     h('div',{class:'tile-head'},h('span',{class:'tile-label'},'Saúde do negócio · '+year)),
     h('div',{class:'health'},ring(ratio),
       h('div',{class:'health-txt'},
@@ -203,12 +203,12 @@ function viewGeral(){
   const taxBtn=h('button',{type:'button',class:'btn-mini',onclick:()=>openM('config')},(cfg.taxRate||0)+'%');
   // Números do ano inteiro (previsto); os do mês ficam na aba Receitas.
   const realized=yt.entGot-yt.saiGot;
-  const row1=h('div',{class:'fin-grid four'},
+  // 3 cards em cima, 3 embaixo e a Saúde do negócio em pé, ocupando as duas linhas à direita.
+  const top=h('div',{class:'fin-grid dash'},
     tile('Faturamento total do ano · '+year,brl0(yt.ent),'/ recebido '+brl0(yt.entGot),{bar:yt.ent?yt.entGot/yt.ent*100:0}),
     tile('Despesas do ano · '+year,brl0(yt.sai),'/ pago '+brl0(yt.saiGot),{bar:yt.sai?yt.saiGot/yt.sai*100:0}),
     tile('Saldo atual na conta',brl0(bal),cfg.balanceAt?'ajustado em '+fmtDate(cfg.balanceAt.slice(0,10)).slice(0,5):'informe o saldo',{btn:balBtn,neg:bal<0}),
-    healthTile);
-  const row2=h('div',{class:'fin-grid'},
+    healthTile,
     tile('Impostos do ano · '+year,brl0(yt.imp),'DAS, DARF e outros',{btn:cfg.taxRate?taxBtn:null}),
     tile('Margem líquida do ano · '+year,pct(yt.margem),'/ receita '+brl0(yt.ent),{neg:yt.margem<0}),
     tile('Resultado líquido do ano · '+year,brl0(yt.res),'/ realizado '+brl0(realized),{neg:yt.res<0}));
@@ -233,7 +233,7 @@ function viewGeral(){
       h('div',{class:'tile-head'},h('span',{class:'tile-label'},'Projeção de entradas e saídas · '+range(projW)),nav(projOff,v=>{projOff=v;},'Projeção')),
       legend([['Entradas previstas','var(--c-rec)',1],['Saídas previstas','var(--c-des)',1]]),
       lineChart(proj,'Entradas','Saídas')));
-  return h('div',{class:'fill'},row1,row2,row3);
+  return h('div',{class:'fill'},top,row3);
 }
 function legend(items){ return h('div',{class:'legend'},items.map(([l,c,line])=>h('span',null,h('i',{class:line?'line':null,style:'background:'+c}),l))); }
 
