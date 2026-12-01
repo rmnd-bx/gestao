@@ -43,6 +43,8 @@ const progressOf=p=>{ const e=p.etapas||[]; return e.length?e.filter(x=>x.done).
 
 const SV=p=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
 const IC={
+  pix:SV('<path d="M12 2.8l3.4 3.4-2.3 2.3a1.6 1.6 0 0 1-2.2 0L8.6 6.2z"/><path d="M12 21.2l-3.4-3.4 2.3-2.3a1.6 1.6 0 0 1 2.2 0l2.3 2.3z"/><path d="M2.8 12l3.4-3.4 2.3 2.3a1.6 1.6 0 0 1 0 2.2l-2.3 2.3z"/><path d="M21.2 12l-3.4 3.4-2.3-2.3a1.6 1.6 0 0 1 0-2.2l2.3-2.3z"/>'),
+  copy:SV('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>'),
   board:SV('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h4v4H7zM14 8h3M14 12h3M7 16h10"/>'),
   wa:SV('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),
   mail:SV('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'),
@@ -122,6 +124,23 @@ function tile(icon,label,url,sub,onMissing){
   return h('a',{class:'pj-tile',href:url,target:mail?null:'_blank',rel:'noopener noreferrer'},
     h('span',{class:'ic',html:icon}),h('strong',null,label),h('small',null,sub||hostOf(url)),h('span',{class:'go',html:IC.out}));
 }
+// PIX da REMIND: clicar copia a chave (CNPJ).
+const PIX={key:'29878842000122',fmt:'29.878.842/0001-22',razao:'REMIND BRAND EXPERIENCE LTDA',banco:'Banco Inter'};
+function pixTile(){
+  const msg=h('em',{class:'pj-pix-msg','aria-live':'polite'},'Clique para copiar a chave');
+  const b=h('button',{type:'button',class:'pj-tile pj-pix','aria-label':'Copiar a chave PIX da REMIND, CNPJ '+PIX.fmt},
+    h('span',{class:'ic',html:IC.pix}),h('strong',null,'PIX da REMIND®'),
+    h('span',{class:'pj-pix-key',title:'Chave PIX (CNPJ)'},PIX.fmt),
+    h('small',null,PIX.razao),h('small',null,PIX.banco),msg,
+    h('span',{class:'go',html:IC.copy}));
+  let tm=null;
+  const done=ok=>{ msg.textContent=ok?'Chave copiada!':'Copie: '+PIX.key; b.classList.toggle('copied',ok); clearTimeout(tm); tm=setTimeout(()=>{ msg.textContent='Clique para copiar a chave'; b.classList.remove('copied'); },2500); };
+  b.addEventListener('click',()=>{
+    const fallback=()=>{ try{ const t=document.createElement('textarea'); t.value=PIX.key; t.setAttribute('readonly',''); t.style.cssText='position:fixed;opacity:0'; document.body.append(t); t.select(); const ok=document.execCommand('copy'); t.remove(); done(ok); }catch(e){ done(false); } };
+    if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(PIX.key).then(()=>done(true),fallback); else fallback();
+  });
+  return b;
+}
 function tileGroup(title,btn,tiles,ed,cls){
   const t=tiles.filter(Boolean);
   if(!t.length&&!ed) return null;
@@ -195,7 +214,8 @@ function page(p,cfg,opt){
     tile(IC.board,'Mesa digital',safeUrl(L.miro),'Miro do projeto',editInfo),
     tile(IC.group,'Grupo do projeto no WhatsApp',safeUrl(L.grupo),'Entrar no grupo',editInfo),
     tile(IC.file,'Proposta comercial',safeUrl(L.proposta),'Abrir proposta',editInfo),
-    tile(IC.sign,'Contrato',safeUrl(L.contrato),'Abrir contrato',editInfo)],ed);
+    tile(IC.sign,'Contrato',safeUrl(L.contrato),'Abrir contrato',editInfo),
+    pixTile()],ed,'pj-tiles five');
   const contato=tileGroup('Contato',btn('Editar',opt.onEditRemind),[
     bar(IC.wa,'WhatsApp Vick',personWa(cfg,'waVick','Vick',p),'Mandar mensagem',editRemind),
     bar(IC.mail,'E-mail Vick','mailto:vick@rmnd.com.br','vick@rmnd.com.br'),

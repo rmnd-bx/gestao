@@ -184,6 +184,17 @@ a.pj-tile:hover{background:#1d1e22;border-color:var(--line)}
 .pj-tile .go{position:absolute;top:16px;right:16px;display:flex;color:var(--faint);transition:color .15s}
 .pj-tile .go svg{width:15px;height:15px}
 a.pj-tile:hover .go{color:var(--white)}
+.pj-tiles.five{grid-template-columns:repeat(5,minmax(0,1fr))}
+button.pj-tile{cursor:pointer}
+.pj-pix:hover{background:#1d1e22;border-color:var(--line)}
+.pj-pix:hover .go{color:var(--white)}
+.pj-pix{gap:6px}
+.pj-pix strong{margin-bottom:2px}
+.pj-pix-key{white-space:nowrap;font-size:14px;font-weight:700;color:var(--white);font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.pj-pix small{white-space:normal;line-height:1.4}
+.pj-pix-msg{font-style:normal;font-size:11.5px;font-weight:600;color:var(--faint);margin-top:4px}
+.pj-pix.copied{border-color:var(--ok)}
+.pj-pix.copied .pj-pix-msg{color:var(--ok)}
 .pj-tile.missing{background:transparent;border:1px dashed #2c2d32;color:var(--muted);cursor:pointer}
 .pj-tile.missing .ic{background:transparent;color:var(--faint)}
 .pj-tile.missing:hover{border-color:var(--faint);color:var(--fg)}
@@ -191,7 +202,8 @@ a.pj-tile:hover .go{color:var(--white)}
   .pj-page{--sec:32px;--gap:16px}
   .pj-page.pub-mode{--sec:40px;--gap:18px}
   .pj-top{grid-template-columns:1fr}
-  .pj-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pj-tiles,.pj-tiles.five{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pj-tiles.five .pj-pix{grid-column:1/-1}
   .pj-duo{grid-template-columns:1fr;row-gap:var(--sec)}
   .pj-tile{min-height:180px}
 }
