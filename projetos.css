@@ -52,6 +52,15 @@ button.pj-irow:hover{background:var(--card)}
 .pj-kick-subadd .pj-kick-n{width:32px}
 .pj-kick-subadd .input{flex:1;min-width:0;height:36px}
 .pj-kick-subbtn{flex:none;opacity:.6}
+.pj-kick-grip{flex:none;width:22px;height:30px;margin:0 -8px 0 -6px;padding:0;border:0;border-radius:6px;background:none;color:var(--faint);cursor:grab;display:grid;place-items:center;opacity:.5;touch-action:none}
+.pj-kick-grip svg{width:16px;height:16px}
+.pj-kick-grip:hover,.pj-kick-grip:focus-visible{opacity:1;color:var(--fg);background:var(--card)}
+.pj-kick-grip:active,body.pj-dragging,body.pj-dragging *{cursor:grabbing!important}
+body.pj-dragging{user-select:none}
+.pj-kick-i.dragging{opacity:.35}
+.pj-kick-item.drop-before,.pj-kick-i.drop-before{box-shadow:inset 0 2px 0 var(--ok)}
+.pj-kick-item.drop-after,.pj-kick-i.drop-after{box-shadow:inset 0 -2px 0 var(--ok)}
+.pj-kick-i.drop-into{background:rgba(47,179,122,.1);border-radius:8px;box-shadow:inset 0 0 0 1px var(--ok)}
 .pj-kick-i:hover .pj-kick-subbtn,.pj-kick-subbtn:focus-visible{opacity:1}
 .pj-kick-add{padding-top:10px;border-top:1px solid var(--line);margin-top:2px}
 .pj-kick-n{width:24px;flex:none;font-size:12px;font-weight:700;color:var(--faint);font-variant-numeric:tabular-nums}
