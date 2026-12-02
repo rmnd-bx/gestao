@@ -32,10 +32,14 @@ service cloud.firestore {
         && request.resource.data.enviadoEm == request.time;
     }
 
-    // Página do cliente (projeto.html): quem tem o link lê só aquele projeto.
-    // Não dá para listar os outros nem gravar nada.
-    match /projetosPublic/{token} {
-      allow get: if token.size() >= 16;
+    // Página do cliente (projeto.html): a senha do cliente vira uma chave de 64 caracteres
+    // (SHA-256), que é o endereço do portal dele. Sem a senha não dá para chegar ao documento;
+    // ninguém consegue listar os portais nem gravar nada.
+    match /portal/{chave} {
+      allow get: if chave.size() == 64;
+      match /projetos/{id} {
+        allow get: if chave.size() == 64;
+      }
     }
   }
 }

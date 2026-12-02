@@ -314,3 +314,8 @@ button.pj-tile{cursor:pointer}
   .pub-mode .tl{--lab:170px}
   .pub-mode .tl-row.sub .tl-lab{padding-left:10px}
 }
+
+/* Senha da página do cliente (cadastro) e lista de projetos do cliente */
+.pj-pass-in{flex:1;min-width:200px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.04em}
+a.pj-card{text-decoration:none}
+a.pj-card:focus-visible{outline:2px solid #fff;outline-offset:2px}

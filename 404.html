@@ -11,6 +11,7 @@
 // e a gente abre a página do projeto, que volta a mostrar o endereço amigável.
 (function(){
   var parts=location.pathname.replace(/^\/+|\/+$/g,'').toLowerCase().split('/');
+  if(parts.length===1&&parts[0]==='acesso'){ location.replace('/projeto.html'); return; }
   if(parts.length===2&&/^[a-z0-9-]{1,80}$/.test(parts[0])&&/^[a-z0-9-]{1,80}$/.test(parts[1]))
     location.replace('/projeto.html?s='+parts.join('/'));
 })();

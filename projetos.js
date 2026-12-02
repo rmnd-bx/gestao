@@ -439,12 +439,60 @@ function readLogo(f){
     rd.readAsDataURL(f);
   });
 }
-/* Link amigável da página do cliente: gestao.rmnd.com.br/<cliente>/<projeto>.
-   O espelho fica em projetosPublic/<SLUG_DOC + cliente--projeto> (o prefixo garante o tamanho mínimo da regra). */
+/* Link amigável da página do cliente: gestao.rmnd.com.br/<cliente>/<projeto> (pede a senha do cliente). */
 const slugify=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'projeto';
 const SLUG_RE=/^[a-z0-9-]{1,80}\/[a-z0-9-]{1,80}$/;
-const slugDoc=slug=>'pagina-do-projeto--'+slug.replace('/','--');
-window.PROJ_VIEW={page,slugDoc,SLUG_RE,logoField};
+/* Acesso do cliente por senha: a senha vira uma chave (SHA-256) e essa chave é o endereço
+   do portal dele no Firestore (portal/<chave>). Sem a senha não dá para chegar aos dados. */
+const PORTAL_RE=/^[0-9a-f]{64}$/;
+const portalNorm=x=>String(x||'').trim().toLowerCase();
+function portalHash(senha){
+  const data=new TextEncoder().encode('remind-portal|'+portalNorm(senha));
+  return crypto.subtle.digest('SHA-256',data).then(b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join(''));
+}
+function portalGen(){
+  const c='abcdefghjkmnpqrstuvwxyz23456789', a=new Uint8Array(12); crypto.getRandomValues(a);
+  const x=Array.from(a,v=>c[v%c.length]).join(''); return x.slice(0,4)+'-'+x.slice(4,8)+'-'+x.slice(8);
+}
+const portalUrl=()=>location.origin+'/acesso';
+function portalField(d,o){
+  o=o||{}; const say=o.toast||(()=>{});
+  const upd=()=>{ const v=portalNorm(d.portalSenha);
+    if(!v){ d.portalHash=''; d.portalHashFor=''; return; }
+    portalHash(v).then(k=>{ if(portalNorm(d.portalSenha)===v){ d.portalHash=k; d.portalHashFor=v; } }); };
+  const inp=h('input',{class:'input pj-pass-in',id:'pm-portal',value:d.portalSenha||'',autocomplete:'off',spellcheck:'false',placeholder:'Gere ou digite (mín. 8 caracteres)'});
+  inp.addEventListener('input',()=>{ d.portalSenha=inp.value; upd(); });
+  const gen=h('button',{type:'button',class:'btn-mini',onclick:()=>{
+    if(portalNorm(d.portalSenha)&&!confirm('Gerar uma senha nova? A atual deixa de funcionar quando você salvar.')) return;
+    d.portalSenha=portalGen(); inp.value=d.portalSenha; upd(); }},'Gerar senha');
+  const cp=h('button',{type:'button',class:'btn-mini',onclick:()=>{
+    const v=portalNorm(d.portalSenha); if(!v){ say('Gere ou digite a senha primeiro'); return; }
+    const t='Acompanhe seu projeto com a REMIND®: '+portalUrl()+'\nSenha: '+v;
+    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>say('Link e senha copiados'),()=>{ prompt('Copie o acesso:',t); }); }},'Copiar acesso');
+  if(portalNorm(d.portalSenha)&&d.portalHashFor!==portalNorm(d.portalSenha)) upd();
+  return h('div',{class:'field'},h('label',{class:'sec-label',for:'pm-portal'},'Senha da página do projeto'),
+    h('div',{class:'pj-logo-row'},inp,gen,cp),
+    h('p',{class:'m-note'},'O cliente entra em '+portalUrl().replace(/^https?:\/\//,'')+' com essa senha e vê só os projetos ativos dele. Vale depois de salvar o cadastro.'));
+}
+// Confere a senha antes de salvar o cliente. Devolve a mensagem de erro ou ''.
+function portalCheck(d,id,all){
+  const v=portalNorm(d.portalSenha); if(!v) return '';
+  if(v.length<8) return 'A senha da página precisa ter pelo menos 8 caracteres';
+  if(d.portalHashFor!==v||!PORTAL_RE.test(d.portalHash||'')) return 'Aguarde um instante e salve de novo';
+  if(Object.entries(all||{}).some(([k,c])=>k!==id&&c&&c.portalHash===d.portalHash)) return 'Essa senha já é de outro cliente. Gere outra.';
+  return '';
+}
+// Card de projeto na lista do cliente (quando ele tem mais de um projeto ativo).
+function pubCard(x,go){
+  return h('a',{class:'pj-card',href:'/'+x.slug,onclick:e=>{ if(e.metaKey||e.ctrlKey||e.shiftKey||e.button) return; e.preventDefault(); go(x); }},
+    h('div',null,h('span',{class:'pj-label'},x.cliente||''),h('strong',{class:'pj-card-name'},x.nome||'Projeto')),
+    h('div',{class:'pj-card-mid'},ring(x.prog||0,true),
+      h('div',{class:'pj-card-info'},h('span',null,(x.done||0)+' de '+(x.total||0)+' etapas'),
+        h('small',null,!x.total?'Cronograma em preparação':x.cur?'Agora: '+x.cur:'Todas concluídas'))),
+    h('div',{class:'pj-card-foot'},h('span',{html:IC.cal,style:'display:flex'}),'Início '+fmtDate(x.inicio),
+      x.late?h('span',{class:'pj-tag late'},'Etapa atrasada'):null));
+}
+window.PROJ_VIEW={page,h,SLUG_RE,PORTAL_RE,logoField,portalField,portalCheck,portalHash,portalNorm,pubCard};
 
 /* =================== módulo interno (só no sistema) =================== */
 const A=window.APP; if(!A) return;
@@ -459,7 +507,6 @@ let M=null;                     // modal: {type,id,draft}
 let writing=Promise.resolve();
 const nowIso=()=>new Date().toISOString();
 
-function token(){ const a=new Uint8Array(18); crypto.getRandomValues(a); const c='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; return Array.from(a,x=>c[x%c.length]).join(''); }
 function saveLocal(){ try{ localStorage.setItem(LKEY,JSON.stringify({P,cfg})); }catch(e){} }
 // O que vai para a página do cliente: só o necessário para ela.
 function mirrorOf(p){
@@ -472,7 +519,29 @@ function mirrorOf(p){
     recessos:(p.recessos||[]).map(r=>({ini:r.ini||'',fim:r.fim||'',nome:r.nome||''})),
     objetivo:p.objetivo||'',logo:((clientes[p.clienteId]||{}).logo)||p.logo||'',remind:{...DEFAULT_CFG,...cfg},atualizadoEm:nowIso()};
 }
-function mirrorIds(p){ const ids=[]; if(p.publicToken) ids.push(p.publicToken); if(p.publicSlug&&SLUG_RE.test(p.publicSlug)) ids.push(slugDoc(p.publicSlug)); return ids; }
+/* Portal do cliente: portal/<chave da senha> guarda a lista dos projetos ativos dele e,
+   em portal/<chave>/projetos/<id>, o espelho de cada um. Projeto concluído sai do portal. */
+const PK=cid=>{ const c=cid&&clientes[cid]; return c&&PORTAL_RE.test(c.portalHash||'')?c.portalHash:''; };
+const pref=(H,id)=>pdb.collection('portal').doc(H).collection('projetos').doc(id);
+function portalIndex(cid,list){
+  const c=clientes[cid]||{}, today=todayStr();
+  return {cliente:c.nome||c.razao||'',logo:c.logo||'',atualizadoEm:nowIso(),
+    projetos:list.map(([id,p])=>{ const st=p.etapas||[], cur=st.find(x=>!x.done);
+      return {id,slug:p.publicSlug||makeSlug(id,p),nome:p.nome||'',cliente:p.cliente||'',inicio:p.inicio||'',fim:endOf(p),
+        prog:progressOf(p),done:st.filter(x=>x.done).length,total:st.length,cur:cur?cur.nome:'',late:st.some(x=>stageState(x,today)==='late')}; })};
+}
+function portalOps(b,cid){
+  const H=PK(cid); if(!H) return;
+  const mine=Object.entries(P).filter(([,p])=>p.clienteId===cid);
+  b.set(pdb.collection('portal').doc(H),portalIndex(cid,mine.filter(([,p])=>p.status!=='inativo').sort(sortStart)));
+  mine.forEach(([id,p])=>{ if(p.status!=='inativo') b.set(pref(H,id),mirrorOf(p)); else b.delete(pref(H,id)); });
+}
+// Senha trocada ou cliente excluído: apaga o portal antigo inteiro.
+function dropPortal(H){
+  return pdb.collection('portal').doc(H).collection('projetos').get().then(sn=>{
+    const b=pdb.batch(); sn.docs.forEach(d=>b.delete(d.ref)); b.delete(pdb.collection('portal').doc(H)); return b.commit(); });
+}
+const allPortalOps=b=>[...new Set(Object.values(P).map(p=>p.clienteId).filter(PK))].forEach(cid=>portalOps(b,cid));
 function makeSlug(id,p){
   const base=slugify(p.cliente)+'/'+slugify(p.nome);
   let s=base, n=2;
@@ -480,12 +549,14 @@ function makeSlug(id,p){
   return s;
 }
 function put(id,data){
+  const old=P[id];
   data={...data,updatedAt:nowIso()}; P[id]=data; render();
   if(!pdb){ saveLocal(); return writing; }
   writing=writing.then(()=>{
     const b=pdb.batch();
     b.set(pdb.collection('projetos').doc(id),data);
-    mirrorIds(data).forEach(k=>b.set(pdb.collection('projetosPublic').doc(k),mirrorOf(data)));
+    portalOps(b,data.clienteId);
+    if(old&&old.clienteId&&old.clienteId!==data.clienteId&&PK(old.clienteId)){ b.delete(pref(PK(old.clienteId),id)); portalOps(b,old.clienteId); }
     return b.commit();
   }).catch(()=>toast('Não foi possível salvar. Tente de novo.'));
   return writing;
@@ -495,7 +566,7 @@ function del(id){
   if(!pdb){ saveLocal(); return; }
   writing=writing.then(()=>{
     const b=pdb.batch(); b.delete(pdb.collection('projetos').doc(id));
-    if(p) mirrorIds(p).forEach(k=>b.delete(pdb.collection('projetosPublic').doc(k)));
+    if(p&&PK(p.clienteId)){ b.delete(pref(PK(p.clienteId),id)); portalOps(b,p.clienteId); }
     return b.commit();
   }).catch(()=>toast('Não foi possível excluir.'));
 }
@@ -504,7 +575,7 @@ function putCfg(next){
   if(!pdb){ saveLocal(); return; }
   writing=writing.then(()=>{
     const b=pdb.batch(); b.set(pdb.doc('meta/projetos'),cfg);
-    Object.values(P).forEach(p=>{ mirrorIds(p).forEach(k=>b.set(pdb.collection('projetosPublic').doc(k),mirrorOf(p))); });
+    allPortalOps(b);
     return b.commit();
   }).catch(()=>toast('Não foi possível salvar os links.'));
 }
@@ -618,18 +689,22 @@ function toggleActive(){
   toast(ina?'Projeto reaberto':'Projeto concluído');
 }
 function clientLink(slug){ return new URL('/'+slug,location.href).href; }
-// Garante o link público do projeto (cria na primeira vez). Devolve {url, ready} ou null.
+// Garante o link do projeto (cria na primeira vez). Devolve {url, ready, senha, H} ou null.
 function ensurePublic(){
   const p=P[route]; if(!p) return null;
   if(!pdb){ toast('A página do cliente só funciona com o sistema online'); return null; }
+  const c=p.clienteId&&clientes[p.clienteId];
+  if(!c){ toast('Escolha um cliente do cadastro em "Editar informações" para ter a página do cliente'); return null; }
+  if(!PK(p.clienteId)){ toast('Defina a senha da página no cadastro do cliente (módulo Cadastro)'); return null; }
+  if(p.status==='inativo'){ toast('Projeto concluído não aparece para o cliente. Reabra para mostrar.'); return null; }
   let next=p;
-  if(!next.publicToken) next={...next,publicToken:token()};
   if(!next.publicSlug) next={...next,publicSlug:makeSlug(route,next)};
   const ready=next!==p?put(route,next):Promise.resolve();
-  return {url:clientLink(next.publicSlug),ready,fresh:next!==p};
+  return {url:clientLink(next.publicSlug),ready,fresh:next!==p,senha:portalNorm(c.portalSenha),H:PK(p.clienteId)};
 }
 function openClient(){
   const r=ensurePublic(); if(!r) return;
+  r.url+='#k='+r.H;   // abre já logado (só nesta aba do navegador da Remind)
   if(!r.fresh){ window.open(r.url,'_blank','noopener'); return; }
   // Primeira vez: abre a aba já (evita bloqueio de pop-up) e carrega quando o link estiver gravado.
   const w=window.open('','_blank'); if(w) w.opener=null;
@@ -637,9 +712,9 @@ function openClient(){
 }
 function shareClient(){
   const r=ensurePublic(); if(!r) return;
-  const url=r.url;
-  const done=()=>toast('Link da página do cliente copiado');
-  (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(done,()=>{ prompt('Copie o link da página do cliente:',url); });
+  const t='Acompanhe seu projeto com a REMIND®: '+r.url+'\nSenha: '+r.senha;
+  const done=()=>toast('Link e senha da página do cliente copiados');
+  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(done,()=>{ prompt('Copie o link e a senha:',t); });
 }
 
 /* ---------- modais ---------- */
@@ -1142,19 +1217,31 @@ A.whenDb.then(db=>{
   }
   db.collection('projetos').onSnapshot(snap=>{
     const next={}; snap.docs.forEach(d=>{ next[d.id]=d.data(); }); P=next;
-    if(!snap.metadata.fromCache){ fromServer=true; note.textContent=''; }
+    if(!snap.metadata.fromCache){ fromServer=true; note.textContent=''; migrate(); }
     loaded=true; render();
   },()=>{ note.textContent='Não foi possível carregar os projetos'; });
   db.doc('meta/projetos').onSnapshot(s=>{ if(s.exists) cfg={...DEFAULT_CFG,...s.data()}; render(); },()=>{});
-  let cliFirst=true;
+  let cliFirst=true, cliServer=false, migrated=false;
+  // Uma vez por navegador: apaga as páginas abertas antigas (sem senha) e monta os portais.
+  function migrate(){
+    if(migrated||!fromServer||!cliServer) return; migrated=true;
+    try{ if(localStorage.getItem('remind-portal-v1')) return; }catch(e){}
+    writing=writing.then(()=>db.collection('projetosPublic').get()).then(sn=>{
+      const b=db.batch(); sn.docs.forEach(d=>b.delete(d.ref)); allPortalOps(b); return b.commit();
+    }).then(()=>{ try{ localStorage.setItem('remind-portal-v1','1'); }catch(e){} }).catch(()=>{});
+  }
   db.collection('clientes').onSnapshot(snap=>{
     const n={}; snap.docs.forEach(d=>{ n[d.id]=d.data(); });
-    const changed=cliFirst?[]:Object.keys(n).filter(id=>(n[id].logo||'')!==((clientes[id]||{}).logo||''));
-    clientes=n; cliFirst=false;
-    const hit=Object.values(P).filter(p=>changed.includes(p.clienteId)&&mirrorIds(p).length);
-    if(hit.length&&pdb){
-      writing=writing.then(()=>{ const b=pdb.batch(); hit.forEach(p=>mirrorIds(p).forEach(k=>b.set(pdb.collection('projetosPublic').doc(k),mirrorOf(p)))); return b.commit(); }).catch(()=>{});
-    }
+    const prev=clientes, first=cliFirst; clientes=n; cliFirst=false;
+    if(!snap.metadata.fromCache){ cliServer=true; migrate(); }
+    if(first) return;
+    const keys=['portalHash','logo','nome','razao'];
+    const changed=[...new Set([...Object.keys(prev),...Object.keys(n)])].filter(id=>keys.some(k=>((prev[id]||{})[k]||'')!==((n[id]||{})[k]||'')));
+    if(!changed.length) return;
+    writing=writing.then(()=>{
+      const olds=changed.map(id=>(prev[id]||{}).portalHash).filter((H,i)=>PORTAL_RE.test(H||'')&&H!==((n[changed[i]]||{}).portalHash||''));
+      return Promise.all(olds.map(dropPortal)).then(()=>{ const b=db.batch(); changed.forEach(id=>portalOps(b,id)); return b.commit(); });
+    }).catch(()=>{});
   },()=>{});
 });
 })();

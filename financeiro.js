@@ -613,21 +613,27 @@ function renderModalBody(fresh){
         F('Cidade','cidade',inp('cidade','text')),
         F('Estado','uf',selEl('uf',[['','Selecione'],...UFS.map(u=>[u,u])]))));
     if(d.endereco&&!d.rua) body.push(h('p',{class:'m-note'},'Endereço antigo (texto livre): '+d.endereco));
-    if(window.PROJ_VIEW&&window.PROJ_VIEW.logoField) body.push(window.PROJ_VIEW.logoField(d,{rerender:()=>renderM(),toast}));
+    const PV=window.PROJ_VIEW;
+    if(PV&&PV.logoField) body.push(PV.logoField(d,{rerender:()=>renderM(),toast}));
+    if(PV&&PV.portalField) body.push(PV.portalField(d,{toast}));
+    const portalErr=()=>PV&&PV.portalCheck?PV.portalCheck(d,isNew?'':M.id,S.clientes):'';
+    const portalOut=()=>({portalSenha:PV&&PV.portalNorm?PV.portalNorm(d.portalSenha):(d.portalSenha||''),portalHash:PV&&PV.portalNorm&&PV.portalNorm(d.portalSenha)?(d.portalHash||''):''});
     if(d.formAt) body.push(h('p',{class:'m-note'},'Dados enviados pelo próprio cliente em '+fmtDate(d.formAt.slice(0,10))+'.'));
     if(!isNew) foot.push(delBtn(()=>{ if(confirm('Excluir o cliente "'+(d.nome||'')+'"?')){ del('clientes',M.id); closeM(); toast('Cliente excluído'); } }));
     foot.push(h('button',{type:'button',class:'btn',onclick:()=>{
+      const pe=portalErr(); if(pe){ toast(pe); return; }
       const id=isNew?newId():M.id;
       const token=d.formToken||('f'+newId().slice(1)+Math.random().toString(36).slice(2,8));
-      put('clientes',id,{...d,nome:(d.nome||'').trim(),formToken:token,updatedAt:nowIso()});
+      put('clientes',id,{...d,...portalOut(),nome:(d.nome||'').trim(),formToken:token,updatedAt:nowIso()});
       M.id=id; M.draft={...S.clientes[id]};
       copyLink(token); renderM();
     }},'Copiar link do formulário'));
     foot.push(saveBtn(()=>{
       if(!(d.nome||'').trim()){ focus('m-nome','Informe o nome'); return; }
+      const pe=portalErr(); if(pe){ focus('pm-portal',pe); return; }
       const id=isNew?newId():M.id;
       const addr=fullAddr(d);
-      put('clientes',id,{...d,nome:d.nome.trim(),endereco:addr||d.endereco||'',updatedAt:nowIso(),createdAt:d.createdAt||nowIso()});
+      put('clientes',id,{...d,...portalOut(),nome:d.nome.trim(),endereco:addr||d.endereco||'',updatedAt:nowIso(),createdAt:d.createdAt||nowIso()});
       closeM(); toast('Cliente salvo');
     }));
   }

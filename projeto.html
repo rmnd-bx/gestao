@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>REMIND · Projeto</title>
+<title>REMIND · Acesso</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -26,7 +26,23 @@ body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font-family:
 .pub-upd{font-size:12.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
 .pub-msg{background:var(--panel);border-radius:14px;padding:40px 20px;text-align:center;color:var(--muted);margin:0}
 .pub-foot{font-size:11.5px;color:var(--faint);text-align:center}
-@media (max-width:820px){.pub{gap:28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-top:20px}.pub-logo img{width:96px}.pub-logo{gap:16px}.pub-head{flex-direction:column;align-items:stretch;gap:14px}.pub-logo{display:grid;grid-template-columns:minmax(0,1fr) 1px minmax(0,1fr);gap:20px;align-items:center;width:100%}.pub-logo:has(#cli-logo[hidden]){display:flex}.pub-logo img{width:100%;max-width:none}.pub-logo:has(#cli-logo[hidden]) img{width:50%}.pub-logo img.pub-cli{width:100%;max-width:none;max-height:64px;object-position:center}.pub-sep{min-height:44px}.pub-upd{text-align:center;font-weight:400}}
+.pub-login{max-width:440px;width:100%;margin:4vh auto 0;background:var(--panel);border-radius:14px;padding:44px 40px;display:flex;flex-direction:column;gap:10px}
+.pub-login h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.15;color:var(--white)}
+.pub-sub{margin:0 0 16px;color:var(--muted);font-size:13.5px;line-height:1.55}
+.pub-lab{font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.pub-in{height:50px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:15px;padding:0 14px;width:100%}
+.pub-in:focus{outline:none;border-color:#8c8d93}
+.pub-err{margin:0;min-height:18px;font-size:12.5px;font-weight:600;color:var(--danger)}
+.pub-btn{height:50px;border:0;border-radius:10px;background:var(--white);color:#111;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.pub-btn:hover{background:#e6e6e8}
+.pub-btn:disabled{opacity:.6;cursor:default}
+.pub-pick{display:flex;flex-direction:column;gap:6px}
+.pub-pick h1{margin:0;font-size:clamp(26px,2.6vw,36px);font-weight:800;letter-spacing:-.03em;line-height:1.15;color:var(--white)}
+.pub-pick .pub-sub{margin:4px 0 22px}
+.pub-nav{display:flex;justify-content:center;gap:28px;flex-wrap:wrap}
+.pub-link{background:none;border:0;color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:8px 4px;text-decoration:underline;text-underline-offset:3px}
+.pub-link:hover{color:var(--white)}
+@media (max-width:820px){.pub-login{padding:36px 24px;margin-top:2vh}.pub{gap:28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-top:20px}.pub-logo img{width:96px}.pub-logo{gap:16px}.pub-head{flex-direction:column;align-items:stretch;gap:14px}.pub-logo{display:grid;grid-template-columns:minmax(0,1fr) 1px minmax(0,1fr);gap:20px;align-items:center;width:100%}.pub-logo:has(#cli-logo[hidden]){display:flex}.pub-logo img{width:100%;max-width:none}.pub-logo:has(#cli-logo[hidden]) img{width:50%}.pub-logo img.pub-cli{width:100%;max-width:none;max-height:64px;object-position:center}.pub-sep{min-height:44px}.pub-upd{text-align:center;font-weight:400}}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -35,33 +51,110 @@ body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font-family:
 <body>
 <div class="pub">
   <header class="pub-head"><div class="pub-logo"><img src="/logo.svg" alt="Remind" width="336" height="78"><span class="pub-sep" id="cli-sep" hidden></span><img id="cli-logo" class="pub-cli" alt="" hidden></div><span class="pub-upd" id="upd"></span></header>
-  <main id="root"><p class="pub-msg">Carregando o projeto…</p></main>
-  <p class="pub-foot">Página do projeto com a REMIND®. Dúvidas? Fale com a gente pelo contato acima.</p>
+  <main id="root"><p class="pub-msg">Carregando…</p></main>
+  <nav class="pub-nav" id="nav" aria-label="Acesso" hidden></nav>
+  <p class="pub-foot" id="foot" hidden>Página do projeto com a REMIND®. Dúvidas? Fale com a gente pelo contato acima.</p>
 </div>
 <script src="/projetos.js"></script>
 <script>
 (function(){
-  const root=document.getElementById('root');
-  const msg=t=>{ const p=document.createElement('p'); p.className='pub-msg'; p.textContent=t; root.replaceChildren(p); };
-  const V=window.PROJ_VIEW, q=new URLSearchParams(location.search);
-  // Link amigável (/cliente/projeto chega aqui pelo 404.html como ?s=cliente/projeto) ou link antigo (?p=token).
-  const slug=(q.get('s')||'').toLowerCase(), t=q.get('p')||'';
-  let doc='';
-  if(V.SLUG_RE.test(slug)){ doc=V.slugDoc(slug); history.replaceState(null,'','/'+slug); }
-  else if(/^[A-Za-z0-9]{16,40}$/.test(t)) doc=t;
-  if(!doc){ msg('Link inválido. Peça um novo link para a Remind.'); return; }
+  const V=window.PROJ_VIEW, h=V.h;
+  const root=document.getElementById('root'), nav=document.getElementById('nav'), foot=document.getElementById('foot');
+  const KEY='remind-acesso';
+  const getK=()=>{ try{ return localStorage.getItem(KEY)||''; }catch(e){ return ''; } };
+  const setK=k=>{ try{ if(k) localStorage.setItem(KEY,k); else localStorage.removeItem(KEY); }catch(e){} };
+  const msg=t=>root.replaceChildren(h('p',{class:'pub-msg'},t));
   try{ firebase.initializeApp(window.FIREBASE_CONFIG); }catch(e){}
-  firebase.firestore().collection('projetosPublic').doc(doc).get().then(s=>{
-    if(!s.exists){ msg('Projeto não encontrado. Peça um novo link para a Remind.'); return; }
-    const d=s.data();
-    root.replaceChildren(window.PROJ_VIEW.page(d,d.remind,{editable:false}));
-    document.title='REMIND · '+(d.nome||'Projeto');
-    if(d.logo&&/^data:image\/(png|jpeg|webp|svg\+xml)[;,]/.test(d.logo)){
-      const im=document.getElementById('cli-logo'); im.src=d.logo; im.alt=d.cliente||'Cliente';
-      im.hidden=false; document.getElementById('cli-sep').hidden=false;
-    }
-    if(d.atualizadoEm){ const x=new Date(d.atualizadoEm); document.getElementById('upd').textContent='Atualizado em '+x.toLocaleDateString('pt-BR'); }
-  }).catch(()=>msg('Não foi possível carregar o projeto agora. Tente de novo em instantes.'));
+  const fs=firebase.firestore();
+  const portal=k=>fs.collection('portal').doc(k);
+
+  // gestao.rmnd.com.br/<cliente>/<projeto> chega aqui pelo 404.html como ?s=cliente/projeto.
+  let slug=(new URLSearchParams(location.search).get('s')||'').toLowerCase();
+  if(!V.SLUG_RE.test(slug)) slug='';
+  // "Abrir página do cliente" no sistema já traz a chave (#k=…), para a Remind não precisar digitar.
+  const hk=location.hash.match(/^#k=([0-9a-f]{64})$/); if(hk) setK(hk[1]);
+  let K=getK(), idx=null;
+
+  const go=(path,push)=>{ if(location.pathname+location.search+location.hash!==path) history[push?'pushState':'replaceState'](null,'',path); };
+  function setLogo(logo,name){
+    const im=document.getElementById('cli-logo'), sep=document.getElementById('cli-sep');
+    const ok=logo&&/^data:image\/(png|jpeg|webp|svg\+xml)[;,]/.test(logo);
+    if(ok){ im.src=logo; im.alt=name||'Cliente'; } else im.removeAttribute('src');
+    im.hidden=!ok; sep.hidden=!ok;
+  }
+  const setUpd=iso=>{ document.getElementById('upd').textContent=iso?'Atualizado em '+new Date(iso).toLocaleDateString('pt-BR'):''; };
+  function setNav(inProject){
+    const many=idx&&(idx.projetos||[]).length>1;
+    nav.replaceChildren(...[
+      inProject&&many?h('button',{type:'button',class:'pub-link',onclick:()=>pick(true)},'Ver todos os projetos'):null,
+      h('button',{type:'button',class:'pub-link',onclick:logout},'Sair')].filter(Boolean));
+    nav.hidden=false; foot.hidden=!inProject;
+  }
+  function logout(){ setK(''); K=''; idx=null; slug=''; login(); }
+
+  function login(err){
+    nav.hidden=true; foot.hidden=true; setLogo(''); setUpd(''); document.title='REMIND · Acesso';
+    go(slug?'/'+slug:'/acesso',false);
+    const inp=h('input',{type:'password',class:'pub-in',id:'pw',name:'password',autocomplete:'current-password','aria-describedby':'pw-err'});
+    const er=h('p',{class:'pub-err',id:'pw-err',role:'alert'},err||'');
+    const btn=h('button',{type:'submit',class:'pub-btn'},'Entrar');
+    const reset=t=>{ btn.disabled=false; btn.textContent='Entrar'; er.textContent=t; inp.focus(); inp.select(); };
+    const f=h('form',{class:'pub-login',novalidate:true},
+      h('h1',null,'Acompanhe seu projeto'),
+      h('p',{class:'pub-sub'},'Digite a senha que a REMIND® enviou para você.'),
+      h('label',{class:'pub-lab',for:'pw'},'Senha'),inp,er,btn);
+    f.addEventListener('submit',e=>{
+      e.preventDefault();
+      const v=inp.value.trim(); if(!v){ reset('Digite a senha.'); return; }
+      btn.disabled=true; btn.textContent='Entrando…'; er.textContent='';
+      V.portalHash(v).then(k=>portal(k).get().then(s=>{
+        if(!s.exists){ reset('Senha incorreta. Confira e tente de novo.'); return; }
+        K=k; setK(k); idx=s.data(); route(true);
+      })).catch(()=>reset('Não foi possível entrar agora. Tente de novo em instantes.'));
+    });
+    root.replaceChildren(f); inp.focus();
+  }
+  function route(push){
+    const list=idx.projetos||[];
+    if(slug){ const x=list.find(y=>y.slug===slug); if(x){ open(x,false); return; } slug=''; }
+    if(list.length===1){ open(list[0],push); return; }
+    pick(push);
+  }
+  function pick(push){
+    slug=''; go('/acesso',push);
+    const list=idx.projetos||[];
+    document.title='REMIND · '+(idx.cliente||'Projetos');
+    setLogo(idx.logo,idx.cliente); setUpd(idx.atualizadoEm); setNav(false);
+    root.replaceChildren(list.length
+      ? h('section',{class:'pub-pick'},h('h1',null,'Projetos'+(idx.cliente?' '+idx.cliente:'')),
+          h('p',{class:'pub-sub'},'Escolha o projeto que você quer acompanhar.'),
+          h('div',{class:'pj-cards'},list.map(x=>V.pubCard(x,y=>open(y,true)))))
+      : h('p',{class:'pub-msg'},'Nenhum projeto em andamento no momento. Qualquer dúvida, fale com a gente.'));
+    scrollTo(0,0);
+  }
+  function open(x,push){
+    slug=x.slug; go('/'+x.slug,push); msg('Carregando o projeto…');
+    portal(K).collection('projetos').doc(x.id).get().then(s=>{
+      if(!s.exists){ msg('Projeto não encontrado.'); setNav(false); return; }
+      const d=s.data();
+      root.replaceChildren(V.page(d,d.remind,{editable:false}));
+      document.title='REMIND · '+(d.nome||'Projeto');
+      setLogo(d.logo||idx.logo,d.cliente||idx.cliente); setUpd(d.atualizadoEm); setNav(true); scrollTo(0,0);
+    }).catch(()=>msg('Não foi possível carregar o projeto agora. Tente de novo em instantes.'));
+  }
+  window.addEventListener('popstate',()=>{
+    if(!idx) return;
+    const p=location.pathname.replace(/^\/+|\/+$/g,'').toLowerCase();
+    slug=V.SLUG_RE.test(p)?p:'';
+    const x=slug&&(idx.projetos||[]).find(y=>y.slug===slug);
+    if(x) open(x,false); else pick(false);
+  });
+
+  if(!V.PORTAL_RE.test(K)){ login(); return; }
+  portal(K).get().then(s=>{
+    if(!s.exists){ setK(''); K=''; login('Sua senha mudou. Digite a senha nova que a REMIND® enviou.'); return; }
+    idx=s.data(); route(false);
+  }).catch(()=>msg('Não foi possível carregar agora. Tente de novo em instantes.'));
 })();
 </script>
 </body>
