@@ -100,9 +100,7 @@ button{cursor:pointer}
 .card.dragging{opacity:.4}
 .card{position:relative}
 .card.card-unread,.card.card-unread:hover{border-color:#f2b33d;box-shadow:0 0 0 1px #f2b33d inset}
-.card-new{position:absolute;top:12px;right:12px;display:flex;color:#f2b33d}
-.card-new svg{width:16px;height:16px}
-.card-unread .card-title{padding-right:22px}
+.card-foot .c-count.new{color:#f2b33d;font-weight:800}
 .drop-line{height:3px;border-radius:2px;background:var(--white);margin:-7px 4px;flex:none;pointer-events:none}
 .as-who{font-size:12.5px}
 .card-title{font-weight:700;font-size:13.5px;line-height:1.4;margin:0;overflow-wrap:anywhere}
@@ -611,11 +609,10 @@ function cardEl(id,t){
   const ncom=Array.isArray(t.comments)?t.comments.length:0;
   const nu=unread(t);
   const c=h('button',{type:'button',class:'card'+(late?' card-late':'')+(nu?' card-unread':''),draggable:'true','data-id':id,onclick:()=>openModal(id)},
-    nu?h('span',{class:'card-new',title:'Comentário novo',html:ICON.chat,'aria-label':'Comentário novo'}):null,
     h('p',{class:'card-title'},t.title||'Sem título'),
     bs.length?h('div',{class:'badges'},bs):null,
     h('div',{class:'card-foot'},h('span',{html:ICON.cal,'aria-hidden':'true',style:'display:flex'}),h('span',{class:late?'late':null},fmtDate(t.due)+(late?' · atrasada':'')),
-      ncom?h('span',{class:'c-count',title:ncom+' comentário(s)'},h('span',{html:ICON.chat,'aria-hidden':'true',style:'display:flex'}),ncom):null,
+      ncom?h('span',{class:'c-count'+(nu?' new':''),title:ncom+' comentário(s)'+(nu?' · comentário novo':'')},h('span',{html:ICON.chat,'aria-hidden':'true',style:'display:flex'}),ncom):null,
       avatars(t.owner))
   );
   c.addEventListener('dragstart',e=>{dragTask=id;e.dataTransfer.setData('text/plain',id);e.dataTransfer.effectAllowed='move';c.classList.add('dragging');});
