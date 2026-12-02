@@ -694,6 +694,22 @@ let tasksOk=false, autoBusy=false;
 function taskStatus(due){ return due<=todayStr()?'hoje':'semana'; }   // sempre vence em até 3 dias
 function inWindow(date){ const t=todayStr(); return date>=t&&date<=ymd(new Date(Date.now()+LEAD*864e5)); }
 let allLoaded=false;   // só roda com tudo do servidor carregado, para não recriar o que já foi feito
+// Descrição da tarefa de NF: e-mail pronto para pedir a emissão (dado que faltar no cadastro fica com o marcador).
+function nfText(cl,who,r,o){
+  const v=(x,ph)=>(x&&String(x).trim())||'['+ph+']';
+  const addr=cl.rua?fullAddr(cl):cl.endereco;
+  return 'Assunto: Emissão de NF – '+who+'\n\n'+
+    'Olá, tudo bem?\nTime, preciso da emissão de uma nota fiscal:\n\n'+
+    '- '+v(cl.razao||cl.nome,'RAZÃO SOCIAL DO CLIENTE')+'\n'+
+    '- CNPJ: '+v(cl.doc,'CNPJ')+'\n'+
+    '- '+v(addr,'ENDEREÇO COMPLETO')+'\n'+
+    '- Contato: '+v(cl.responsavel,'NOME DO CONTATO')+', '+v(cl.email,'E-MAIL')+'\n'+
+    '- Valor: '+brlRaw(o.val).replace(/ /g,' ')+'\n'+
+    '- Vencimento: '+fmtDate(o.date)+'\n'+
+    '- Observação para a NF:\n\n'+
+    '"Prestação de serviços de '+v(r.name,'NOME DO PROJETO')+'.\n'+
+    'Parcela '+(o.k+1)+'/'+o.n+'."';
+}
 function runAutoTasks(){
   if(!allLoaded||!tasksOk||autoBusy) return;
   autoBusy=true;
@@ -712,8 +728,7 @@ function runAutoTasks(){
         const o=recOcc(r,ym); if(!o||o.got||!inWindow(o.date)) continue;
         const cl=S.clientes[r.clientId];
         const who=(cl&&(cl.nome||cl.razao))||r.name||'cliente';
-        want('auto_nf_'+id+'_'+o.k,o.date,{title:'Solicitar e enviar NF · '+who,
-          description:'Projeto: '+(r.name||'')+'\nParcela '+(o.k+1)+'/'+o.n+' de '+brlRaw(o.val)+'\nRecebimento em '+fmtDate(o.date)+'.\n\nCriada automaticamente pelo Financeiro.'},'Criada pelo Financeiro (NF)');
+        want('auto_nf_'+id+'_'+o.k,o.date,{title:'Solicitar e enviar NF · '+who,description:nfText(cl||{},who,r,o)},'Criada pelo Financeiro (NF)');
       }
       for(const [id,d] of Object.entries(S.despesas)){
         if(d.method==='cartao') continue;           // itens do cartão são pagos pela fatura
