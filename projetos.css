@@ -125,6 +125,17 @@ label.tl-lab{cursor:pointer}
 .tl-track{position:relative}
 .tl-bar{position:absolute;z-index:1;top:50%;height:20px;transform:translateY(-50%);border-radius:6px;min-width:6px}
 .tl-row.sub .tl-bar{height:12px;border-radius:4px;opacity:.85}
+.tl-bar.drag{cursor:grab;touch-action:none;z-index:4}
+.tl-bar.drag:hover{box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+.tl-bar.on{cursor:grabbing;box-shadow:0 0 0 2px var(--white)}
+.tl-h{position:absolute;top:-4px;bottom:-4px;width:10px;cursor:ew-resize}
+.tl-h.l{left:-5px}.tl-h.r{right:-5px}
+.tl-h::after{content:"";position:absolute;top:50%;left:50%;width:3px;height:10px;margin:-5px 0 0 -1.5px;border-radius:2px;background:var(--white);opacity:0;transition:opacity .15s}
+.tl-bar.drag:hover .tl-h::after,.tl-bar.on .tl-h::after{opacity:.9}
+.tl-row.sub .tl-h::after{height:7px;margin-top:-3.5px}
+body.tl-dragging{user-select:none;-webkit-user-select:none}
+body.tl-dragging.mv,body.tl-dragging.mv *{cursor:grabbing!important}
+body.tl-dragging.rs,body.tl-dragging.rs *{cursor:ew-resize!important}
 .tl-bar.done,.tl-k.done{background:var(--ok)}
 .tl-bar.now,.tl-k.now{background:var(--c-backlog)}
 .tl-bar.late,.tl-k.late{background:var(--danger)}

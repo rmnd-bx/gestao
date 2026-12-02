@@ -124,24 +124,51 @@ function timeline(p,opt){
   const shade=days.map((x,i)=>isWe(x)&&!rec[x.s]?h('span',{class:'tl-we',style:'left:'+pc(i)+';width:'+pc(1)}):null);
   const recEls=days.map((x,i)=>rec[x.s]?h('span',{class:'tl-rec',style:'left:'+pc(i)+';width:'+pc(1),title:rec[x.s]}):null);
   const ti=days.findIndex(x=>x.s===today);
-  const rowEl=(s,num,isSub,onTog)=>{
+  // Arrastar a barra muda as datas: meio move, pontas aumentam/diminuem (só no sistema).
+  const dragBar=(el,lbl,s,commit)=>{
+    if(!ed||!opt.onDates) return;
+    el.classList.add('drag');
+    el.append(h('i',{class:'tl-h l',title:'Arraste para mudar o início'}),h('i',{class:'tl-h r',title:'Arraste para mudar o fim'}));
+    el.addEventListener('pointerdown',e=>{
+      if(e.button!==0) return;
+      e.preventDefault(); e.stopPropagation();
+      const cl=e.target.classList, mode=cl.contains('l')?'l':cl.contains('r')?'r':'m';
+      const dw=el.parentNode.getBoundingClientRect().width/D, x0=e.clientX; let dd=0;
+      const calc=()=>{ let i=mode==='r'?s.ini:addDays(s.ini,dd), f=mode==='l'?s.fim:addDays(s.fim,dd);
+        if(i>f){ if(mode==='l') i=f; else f=i; } return [i,f]; };
+      const paint=()=>{ const [i,f]=calc(); el.style.left=pc(diffDays(a,i)); el.style.width=pc(diffDays(i,f)+1);
+        lbl.style.left=pc(diffDays(a,f)+1); lbl.textContent=fmtShort(i)+' → '+fmtShort(f); };
+      const mv=ev=>{ const n=Math.round((ev.clientX-x0)/dw); if(n!==dd){ dd=n; paint(); } };
+      const end=ok=>()=>{ el.removeEventListener('pointermove',mv); el.removeEventListener('pointerup',up); el.removeEventListener('pointercancel',no);
+        document.body.classList.remove('tl-dragging','mv','rs'); el.classList.remove('on');
+        if(!ok){ dd=0; paint(); return; }
+        if(dd){ const [i,f]=calc(); if(i!==s.ini||f!==s.fim) commit(i,f,mode==='m'?dd:0); } };
+      const up=end(true), no=end(false);
+      try{ el.setPointerCapture(e.pointerId); }catch(_){}
+      el.classList.add('on'); document.body.classList.add('tl-dragging',mode==='m'?'mv':'rs');
+      el.addEventListener('pointermove',mv); el.addEventListener('pointerup',up); el.addEventListener('pointercancel',no);
+    });
+  };
+  const rowEl=(s,num,isSub,onTog,onDates)=>{
     const state=stageState(s,today);
     const box=ed
       ? h('input',{type:'checkbox',checked:s.done?'checked':null,'aria-label':'Concluir '+(isSub?'subetapa ':'etapa ')+num+': '+s.nome,onchange:onTog})
       : h('span',{class:'pj-tick'+(s.done?' on':''),html:s.done?IC.check:''});
-    const bar=s.ini&&s.fim
-      ? [h('span',{class:'tl-bar '+state,style:'left:'+pc(Math.max(0,diffDays(a,s.ini)))+';width:'+pc(diffDays(s.ini,s.fim)+1),
-          title:num+'. '+s.nome+' · '+fmtDate(s.ini)+' a '+fmtDate(s.fim)+' · '+STATE_L[state]}),
-         h('span',{class:'tl-dates',style:'left:'+pc(diffDays(a,s.fim)+1)},fmtShort(s.ini)+' → '+fmtShort(s.fim))]
-      : h('span',{class:'tl-nodate'},'sem data');
+    let bar=h('span',{class:'tl-nodate'},'sem data');
+    if(s.ini&&s.fim){
+      const b_=h('span',{class:'tl-bar '+state,style:'left:'+pc(Math.max(0,diffDays(a,s.ini)))+';width:'+pc(diffDays(s.ini,s.fim)+1),
+          title:num+'. '+s.nome+' · '+fmtDate(s.ini)+' a '+fmtDate(s.fim)+' · '+STATE_L[state]+(ed&&opt.onDates?' · Arraste para mover; puxe as pontas para mudar início/fim':'')});
+      const l_=h('span',{class:'tl-dates',style:'left:'+pc(diffDays(a,s.fim)+1)},fmtShort(s.ini)+' → '+fmtShort(s.fim));
+      dragBar(b_,l_,s,onDates); bar=[b_,l_];
+    }
     return h('div',{class:'tl-row'+(isSub?' sub':'')+(s.done?' done':'')},
       h(ed?'label':'div',{class:'tl-lab'},box,h('span',{class:'tl-n'},num),h('span',{class:'tl-nm'},s.nome)),
       h('div',{class:'tl-track'},bar));
   };
   const rows=[];
   st.forEach((s,i)=>{
-    rows.push(rowEl(s,String(i+1).padStart(2,'0'),false,()=>opt.onToggle&&opt.onToggle(s.id)));
-    (s.sub||[]).forEach((x,j)=>rows.push(rowEl(x,(i+1)+'.'+(j+1),true,()=>opt.onToggleSub&&opt.onToggleSub(s.id,x.id))));
+    rows.push(rowEl(s,String(i+1).padStart(2,'0'),false,()=>opt.onToggle&&opt.onToggle(s.id),(ini,fim,sh)=>opt.onDates(s.id,null,ini,fim,sh)));
+    (s.sub||[]).forEach((x,j)=>rows.push(rowEl(x,(i+1)+'.'+(j+1),true,()=>opt.onToggleSub&&opt.onToggleSub(s.id,x.id),(ini,fim)=>opt.onDates(s.id,x.id,ini,fim,0))));
   });
   const key=(p.nome||'')+'|'+(p.inicio||'');
   const scroller=h('div',{class:'tl',style:'--days:'+D},
@@ -661,7 +688,7 @@ function render(){
       B(p.status==='inativo'?'Reabrir projeto':'Concluir projeto','',toggleActive,p.status==='inativo'?null:IC.check),
       B('Editar projeto','btn-primary',()=>openM('info',route)));
     root.replaceChildren(page(p,cfg,{editable:true,
-      onKickoff:list=>{ const q=P[route]; if(q) put(route,{...q,kickoff:list}); },onToggle:toggleStage,onToggleSub:toggleSubStage,onEditStages:()=>openM('etapas',route),onEditInfo:()=>openM('info',route),onEditRemind:()=>openM('remind')}));
+      onKickoff:list=>{ const q=P[route]; if(q) put(route,{...q,kickoff:list}); },onToggle:toggleStage,onToggleSub:toggleSubStage,onDates:setStageDates,onEditStages:()=>openM('etapas',route),onEditInfo:()=>openM('info',route),onEditRemind:()=>openM('remind')}));
     if(p.status==='inativo') root.firstChild.prepend(h('div',{class:'banner travado'},h('strong',null,'Projeto concluído'),h('p',null,'Ele fica na lista de concluídos. Use "Reabrir projeto" para voltar aos ativos.')));
   }else{
     back.hidden=true;
@@ -681,6 +708,16 @@ function toggleSubStage(sid,xid){
   const p=P[route]; if(!p) return;
   const etapas=(p.etapas||[]).map(s=>s.id!==sid?s:{...s,sub:(s.sub||[]).map(x=>x.id===xid?{...x,done:!x.done,doneAt:x.done?null:nowIso()}:x)});
   put(route,{...p,etapas});
+}
+// Datas mudadas arrastando a barra no cronograma. Mover a etapa inteira leva as subetapas junto.
+function setStageDates(sid,xid,ini,fim,shift){
+  const p=P[route]; if(!p) return;
+  const mv=x=>shift&&x.ini&&x.fim?{...x,ini:addDays(x.ini,shift),fim:addDays(x.fim,shift)}:x;
+  const etapas=(p.etapas||[]).map(s=>s.id!==sid?s
+    :xid?{...s,sub:(s.sub||[]).map(x=>x.id===xid?{...x,ini,fim}:x)}
+    :{...s,ini,fim,sub:(s.sub||[]).map(mv)});
+  const next={...p,etapas}; const last=stagesEnd(next); if(last) next.fim=last;
+  put(route,next); toast((xid?'Subetapa':'Etapa')+': '+fmtShort(ini)+' → '+fmtShort(fim));
 }
 function toggleActive(){
   const p=P[route]; if(!p) return;
