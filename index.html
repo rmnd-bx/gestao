@@ -99,7 +99,7 @@ button{cursor:pointer}
 .badge.travado{background:rgba(232,116,59,.14)}
 .card.dragging{opacity:.4}
 .card{position:relative}
-.card.card-unread,.card.card-unread:hover{border-color:#f2b33d;box-shadow:0 0 0 1px #f2b33d inset}
+.card.card-unread,.card.card-unread:hover{border-color:#f2b33d}
 .card-foot .c-count.new{color:#f2b33d;font-weight:800}
 .drop-line{height:3px;border-radius:2px;background:var(--white);margin:-7px 4px;flex:none;pointer-events:none}
 .as-who{font-size:12.5px}
@@ -114,7 +114,7 @@ button{cursor:pointer}
 .card-foot{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .card-foot svg{width:14px;height:14px}
 .card-foot .late{color:var(--danger);font-weight:600}
-.card.card-late{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger) inset}
+.card.card-late{border-color:var(--danger)}
 .card-foot .avatar,.card-foot .avatars{margin-left:auto}
 .avatars{display:inline-flex;flex:none}
 .avatars .avatar+.avatar{margin-left:-8px;box-shadow:0 0 0 2px var(--card)}
@@ -183,7 +183,12 @@ textarea.input{resize:vertical;min-height:96px;line-height:1.55}
 .btn-mini:hover{background:var(--card-2)}
 .desc-text{margin:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-size:13.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 .desc-text.empty{color:var(--faint)}
-.composer-row{align-items:center;justify-content:flex-start}
+.composer-row{align-items:center;justify-content:flex-start;gap:10px}
+.hist-box summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;width:max-content}
+.hist-box summary::-webkit-details-marker{display:none}
+.hist-box summary::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.hist-box[open] summary::before{transform:rotate(45deg)}
+.hist-box[open] summary{margin-bottom:10px}
 .composer-row .spacer{flex:1}
 .as-label{font-size:11px;color:var(--muted);font-weight:600}
 .composer-row select.input{width:auto;padding:8px 10px}
@@ -621,8 +626,8 @@ function cardEl(id,t){
 }
 
 /* ---------- modal ---------- */
-let editingDesc=false;
-function openModal(id,status){ const seen=id&&id!=='new'&&markSeen(id); openId=id; newStatus=status||'backlog'; panel=null; editingDesc=false; renderModal(true); if(seen) render(); }
+let editingDesc=false, histOpen=false;
+function openModal(id,status){ const seen=id&&id!=='new'&&markSeen(id); openId=id; newStatus=status||'backlog'; panel=null; editingDesc=false; histOpen=false; renderModal(true); if(seen) render(); }
 function closeModal(){ openId=null; panel=null; document.getElementById('modal-root').replaceChildren(); }
 function formValues(){
   const g=k=>document.getElementById(k);
@@ -674,15 +679,20 @@ function renderModal(fresh){
     const who=me(), author=who||subSel||lastAuthor()||ownersOf(vals.owner)[0];
     const composer=h('div',{class:'subpanel composer'},
       h('div',{class:'field'},h('label',{for:'f-sub'},'Novo comentário'),
-        h('textarea',{class:'input',id:'f-sub',placeholder:'O que você fez, ou o que precisa para seguir? É salvo junto com a tarefa.'},subText)),
+        h('textarea',{class:'input',id:'f-sub',placeholder:'O que você fez, ou o que precisa para seguir? Enter envia, Shift+Enter quebra a linha.',
+          onkeydown:e=>{ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); doSend(); } }},subText)),
       h('div',{class:'row composer-row'},
-        who?[h('span',{class:'as-label'},'Comentando como'),avatar(who),h('strong',{class:'as-who'},who),h('input',{type:'hidden',id:'f-author',value:who})]
-          :[h('label',{class:'as-label',for:'f-author'},'Comentando como'),sel('f-author',PEOPLE.map(p=>({v:p,l:p})),author)]));
+        who?[h('span',{class:'as-label'},'Comentando como '+who),h('input',{type:'hidden',id:'f-author',value:who})]
+          :[h('label',{class:'as-label',for:'f-author'},'Comentando como'),sel('f-author',PEOPLE.map(p=>({v:p,l:p})),author)],
+        h('span',{class:'spacer'}),
+        h('button',{type:'button',class:'btn-mini',onclick:doSend},'Enviar')));
     body.append(h('div',{class:'field'},h('span',{class:'sec-label'},'Comentários ('+comments.length+')'),list,composer));
 
     if(t.history&&t.history.length){
-      body.append(h('div',{class:'field'},h('span',{class:'sec-label'},'Histórico'),
-        h('ul',{class:'history'},t.history.slice().reverse().slice(0,8).map(x=>h('li',null,h('time',null,fmtStamp(x.at)),h('span',null,x.text))))));
+      const det=h('details',{class:'hist-box',open:histOpen?'':null},h('summary',{class:'sec-label'},'Histórico'),
+        h('ul',{class:'history'},t.history.slice().reverse().slice(0,8).map(x=>h('li',null,h('time',null,fmtStamp(x.at)),h('span',null,x.text)))));
+      det.addEventListener('toggle',()=>{ histOpen=det.open; });
+      body.append(det);
     }
   }
 
@@ -726,6 +736,15 @@ function doSave(){
   if(t.status==='concluido'&&before.status!=='concluido') t.completedAt=new Date().toISOString();
   if(t.status!==before.status){ const col=COLS.find(x=>x.id===t.status); log+=' · movida para '+(col?col.name:t.status); }
   persist(id,withLog(t,log)); closeModal(); toast('Tarefa salva');
+}
+function doSend(){
+  const id=openId, t=tasks[id]; if(!t) return;
+  const c=readComment();
+  if(!c){ const el=document.getElementById('f-sub'); if(el) el.focus(); return; }
+  persist(id,withLog(withComment(t,c,'comentario'),c.author+' comentou'));
+  const el=document.getElementById('f-sub'); if(el) el.focus();
+  const l=document.querySelector('.comments'); if(l) l.scrollTop=l.scrollHeight;
+  toast('Comentário enviado');
 }
 function doPaid(){
   const id=openId; if(!tasks[id]) return;
