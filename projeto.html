@@ -26,6 +26,8 @@ body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font-family:
 .pub-upd{font-size:12.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
 .pub-msg{background:var(--panel);border-radius:14px;padding:40px 20px;text-align:center;color:var(--muted);margin:0}
 .pub-foot{font-size:11.5px;color:var(--faint);text-align:center}
+body.login .pub-head,body.login .pub-logo{justify-content:center}
+body.login .pub-upd{display:none}
 .pub-login{max-width:440px;width:100%;margin:4vh auto 0;background:var(--panel);border-radius:14px;padding:44px 40px;display:flex;flex-direction:column;gap:10px}
 .pub-login h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.15;color:var(--white)}
 .pub-sub{margin:0 0 16px;color:var(--muted);font-size:13.5px;line-height:1.55}
@@ -88,12 +90,12 @@ body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font-family:
     nav.replaceChildren(...[
       inProject&&many?h('button',{type:'button',class:'pub-link',onclick:()=>pick(true)},'Ver todos os projetos'):null,
       h('button',{type:'button',class:'pub-link',onclick:logout},'Sair')].filter(Boolean));
-    nav.hidden=false; foot.hidden=!inProject;
+    nav.hidden=false; foot.hidden=!inProject; document.body.classList.remove('login');
   }
   function logout(){ setK(''); K=''; idx=null; slug=''; login(); }
 
   function login(err){
-    nav.hidden=true; foot.hidden=true; setLogo(''); setUpd(''); document.title='REMIND · Acesso';
+    document.body.classList.add('login'); nav.hidden=true; foot.hidden=true; setLogo(''); setUpd(''); document.title='REMIND · Acesso';
     go(slug?'/'+slug:'/acesso',false);
     const inp=h('input',{type:'password',class:'pub-in',id:'pw',name:'password',autocomplete:'current-password','aria-describedby':'pw-err'});
     const er=h('p',{class:'pub-err',id:'pw-err',role:'alert'},err||'');
