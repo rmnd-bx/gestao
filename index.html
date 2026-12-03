@@ -883,8 +883,7 @@ function postCard(id,p){
     h('span',{class:'t'},p.title||'Sem assunto'),
     h('span',{class:'m'},h('span',null,shortDate(p.date)),h('span',null,'· '+doneCount(p)+'/'+VARS.length),
       p.posted?h('span',{class:'tag-posted'},'Postado'):null,taskTag(p)),
-    h('span',{class:'ed-vtags'},VARS.map(x=>{ const ok=!!(p.checklist&&p.checklist[x.k]);
-      return h('span',{class:'ed-vtag'+(ok?' ok':''),title:x.l+(ok?' · pronto':' · a fazer')},x.s); })));
+    doneCount(p)?h('span',{class:'ed-vtags'},VARS.filter(x=>p.checklist&&p.checklist[x.k]).map(x=>h('span',{class:'ed-vtag ok',title:x.l+' · pronto'},x.s))):null);
   c.addEventListener('dragstart',e=>{ dragPost=id; e.dataTransfer.setData('application/x-editorial',id); e.dataTransfer.effectAllowed='move'; c.classList.add('dragging'); });
   c.addEventListener('dragend',()=>{ dragPost=null; c.classList.remove('dragging'); });
   return c;
