@@ -956,7 +956,7 @@ function edClose(){ edOpen=null; document.getElementById('modal-root').replaceCh
 function edVals(){
   const g=k=>document.getElementById(k);
   const checklist={}; VARS.forEach(v=>{ checklist[v.k]=!!g('e-v-'+v.k).checked; });
-  return {title:g('e-title').value.trim(),date:g('e-date').value,owner:g('e-owner').value,folder:g('e-folder').value.trim(),checklist};
+  return {title:g('e-title').value.trim(),date:g('e-date').value,owner:g('e-owner').value,description:g('e-desc').value,folder:g('e-folder').value.trim(),checklist};
 }
 function edRenderModal(fresh){
   const root=document.getElementById('modal-root');
@@ -965,8 +965,8 @@ function edRenderModal(fresh){
   if(!isNew&&!p){ edClose(); return; }
   let v;
   if(!fresh&&document.getElementById('e-title')) v=edVals();
-  else v=isNew?{title:'',date:edNewDate,owner:lastAuthor()||'Danilo',folder:'',checklist:{}}
-              :{title:p.title||'',date:p.date||'',owner:taskOwner(p.owner),folder:p.folder||'',checklist:{...(p.checklist||{})}};
+  else v=isNew?{title:'',date:edNewDate,owner:lastAuthor()||'Danilo',description:'',folder:'',checklist:{}}
+              :{title:p.title||'',date:p.date||'',owner:taskOwner(p.owner),description:p.description||'',folder:p.folder||'',checklist:{...(p.checklist||{})}};
   const focusId=document.activeElement&&document.activeElement.id;
   const sel=(id,opts,val)=>h('select',{class:'input',id},opts.map(o=>h('option',{value:o,selected:o===val?'selected':null},o)));
 
@@ -976,6 +976,8 @@ function edRenderModal(fresh){
     h('div',{class:'fields two'},
       h('div',{class:'field'},h('label',{for:'e-date'},'Data da postagem'),h('input',{class:'input',type:'date',id:'e-date',value:v.date,onchange:()=>edRenderModal()})),
       h('div',{class:'field'},h('label',{for:'e-owner'},'Responsável'),h('select',{class:'input',id:'e-owner'},PEOPLE.concat(BOTH).map(o=>h('option',{value:o,selected:o===v.owner?'selected':null},ownerLabel(o)))))),
+    h('div',{class:'field'},h('label',{for:'e-desc'},'Descrição'),
+      h('textarea',{class:'input',id:'e-desc',placeholder:'Sobre o que é o conteúdo, ângulo, referências…'},v.description)),
     h('div',{class:'field'},h('span',{class:'sec-label'},'Variações ('+VARS.filter(x=>v.checklist[x.k]).length+'/'+VARS.length+')'),
       h('ul',{class:'checklist'},VARS.map(x=>h('li',null,h('label',{class:'check'},
         h('input',{type:'checkbox',id:'e-v-'+x.k,checked:v.checklist[x.k]?'checked':null,onchange:()=>edRenderModal()}),
@@ -1033,7 +1035,7 @@ function doTask(){
   const today=todayStr();
   const status=due<=today?'hoje':due<=weekEndStr()?'semana':'backlog';
   const lines=VARS.map(x=>(p.checklist&&p.checklist[x.k]?'✓ ':'○ ')+x.l);
-  const desc='Conteúdo do Editorial com postagem em '+fmtDate(p.date)+'.\n\nVariações:\n'+lines.join('\n')+(p.folder?'\n\nPasta: '+p.folder:'');
+  const desc='Conteúdo do Editorial com postagem em '+fmtDate(p.date)+'.'+(p.description&&p.description.trim()?'\n\n'+p.description.trim():'')+'\n\nVariações:\n'+lines.join('\n')+(p.folder?'\n\nPasta: '+p.folder:'');
   const tid=newId();
   persist(tid,withLog({title:'Editorial · '+p.title,due,owner:taskOwner(p.owner),status,description:desc,blockReason:'',editorialId:id,createdAt:new Date().toISOString()},'Criada pelo Editorial'));
   edPersist(id,{...posts[id],todoTaskId:tid});
