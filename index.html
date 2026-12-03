@@ -881,9 +881,9 @@ function taskTag(p){
 function postCard(id,p){
   const c=h('button',{type:'button',class:'ed-card'+(p.posted?' posted':''),draggable:'true',onclick:()=>edOpenModal(id)},
     h('span',{class:'t'},p.title||'Sem assunto'),
-    h('span',{class:'m'},h('span',null,shortDate(p.date)),h('span',null,'· '+doneCount(p)+'/'+VARS.length),
-      p.posted?h('span',{class:'tag-posted'},'Postado'):null,taskTag(p)),
-    doneCount(p)?h('span',{class:'ed-vtags'},VARS.filter(x=>p.checklist&&p.checklist[x.k]).map(x=>h('span',{class:'ed-vtag ok',title:x.l+' · pronto'},x.s))):null);
+    h('span',{class:'m'},h('span',null,shortDate(p.date)),p.posted?h('span',{class:'tag-posted'},'Postado'):null),
+    (()=>{ const tt=taskTag(p), vs=VARS.filter(x=>p.checklist&&p.checklist[x.k]).map(x=>h('span',{class:'ed-vtag ok',title:x.l+' · pronto'},x.s));
+      return tt||vs.length?h('span',{class:'ed-vtags'},tt,vs):null; })());
   c.addEventListener('dragstart',e=>{ dragPost=id; e.dataTransfer.setData('application/x-editorial',id); e.dataTransfer.effectAllowed='move'; c.classList.add('dragging'); });
   c.addEventListener('dragend',()=>{ dragPost=null; c.classList.remove('dragging'); });
   return c;
