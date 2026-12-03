@@ -248,6 +248,9 @@ textarea#f-sub{min-height:72px}
 .ed-card.posted:hover,.ed-row.posted:hover{opacity:.8}
 .ed-card.posted,.ed-card.posted:hover{border-left-color:var(--ok)}
 .ed-card.dragging{opacity:.3}
+.ed-vtags{display:flex;flex-wrap:wrap;gap:4px}
+.ed-vtag{font-size:9.5px;font-weight:700;line-height:1;padding:3px 6px;border-radius:4px;background:var(--card-2);color:var(--faint)}
+.ed-vtag.ok{background:rgba(47,179,122,.16);color:var(--ok)}
 .tag-posted,.tag-pending{display:inline-flex;align-items:center;font-size:10px;font-weight:700;border-radius:5px;padding:2px 7px;justify-self:start;width:max-content}
 .tag-posted{color:var(--ok);background:rgba(47,179,122,.14)}
 .tag-pending{color:var(--warn);background:rgba(227,161,42,.14)}
@@ -825,11 +828,11 @@ try{ const f=localStorage.getItem('remind-kanban-filter'); if(f) document.queryS
 
 /* =================== EDITORIAL =================== */
 const VARS=[
-  {k:'artigo',l:'Artigo site'},
-  {k:'feed',l:'Feed insta'},
-  {k:'reels',l:'Reels insta/tiktok'},
-  {k:'stories',l:'Stories insta'},
-  {k:'linkedin',l:'Linkedin'}
+  {k:'artigo',l:'Artigo site',s:'Artigo'},
+  {k:'feed',l:'Feed insta',s:'Feed'},
+  {k:'reels',l:'Reels insta/tiktok',s:'Reels'},
+  {k:'stories',l:'Stories insta',s:'Stories'},
+  {k:'linkedin',l:'Linkedin',s:'LinkedIn'}
 ];
 const MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const MON3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
@@ -868,7 +871,9 @@ function postCard(id,p){
   const c=h('button',{type:'button',class:'ed-card'+(p.posted?' posted':''),draggable:'true',onclick:()=>edOpenModal(id)},
     h('span',{class:'t'},p.title||'Sem assunto'),
     h('span',{class:'m'},h('span',null,shortDate(p.date)),h('span',null,'· '+doneCount(p)+'/'+VARS.length),
-      p.posted?h('span',{class:'tag-posted'},'Postado'):null));
+      p.posted?h('span',{class:'tag-posted'},'Postado'):null),
+    h('span',{class:'ed-vtags'},VARS.map(x=>{ const ok=!!(p.checklist&&p.checklist[x.k]);
+      return h('span',{class:'ed-vtag'+(ok?' ok':''),title:x.l+(ok?' · pronto':' · a fazer')},x.s); })));
   c.addEventListener('dragstart',e=>{ dragPost=id; e.dataTransfer.setData('application/x-editorial',id); e.dataTransfer.effectAllowed='move'; c.classList.add('dragging'); });
   c.addEventListener('dragend',()=>{ dragPost=null; c.classList.remove('dragging'); });
   return c;
@@ -920,7 +925,7 @@ function renderList(){
       h('span',{class:'r-date'},fmtDate(p.date)),
       h('span',{class:'r-title'},p.title||'Sem assunto'),
       h('span',{class:'r-vars'},doneCount(p)+'/'+VARS.length),
-      h('span',{class:'r-owner'},avatar(p.owner)),
+      h('span',{class:'r-owner'},avatars(taskOwner(p.owner))),
       p.posted?h('span',{class:'tag-posted'},'Postado'):h('span',{class:'tag-pending'},'A postar'))));
 }
 function renderEd(){
@@ -961,7 +966,7 @@ function edRenderModal(fresh){
   let v;
   if(!fresh&&document.getElementById('e-title')) v=edVals();
   else v=isNew?{title:'',date:edNewDate,owner:lastAuthor()||'Danilo',folder:'',checklist:{}}
-              :{title:p.title||'',date:p.date||'',owner:validOwner(p.owner),folder:p.folder||'',checklist:{...(p.checklist||{})}};
+              :{title:p.title||'',date:p.date||'',owner:taskOwner(p.owner),folder:p.folder||'',checklist:{...(p.checklist||{})}};
   const focusId=document.activeElement&&document.activeElement.id;
   const sel=(id,opts,val)=>h('select',{class:'input',id},opts.map(o=>h('option',{value:o,selected:o===val?'selected':null},o)));
 
@@ -970,7 +975,7 @@ function edRenderModal(fresh){
   body.append(
     h('div',{class:'fields two'},
       h('div',{class:'field'},h('label',{for:'e-date'},'Data da postagem'),h('input',{class:'input',type:'date',id:'e-date',value:v.date,onchange:()=>edRenderModal()})),
-      h('div',{class:'field'},h('label',{for:'e-owner'},'Responsável'),sel('e-owner',PEOPLE,v.owner))),
+      h('div',{class:'field'},h('label',{for:'e-owner'},'Responsável'),h('select',{class:'input',id:'e-owner'},PEOPLE.concat(BOTH).map(o=>h('option',{value:o,selected:o===v.owner?'selected':null},ownerLabel(o)))))),
     h('div',{class:'field'},h('span',{class:'sec-label'},'Variações ('+VARS.filter(x=>v.checklist[x.k]).length+'/'+VARS.length+')'),
       h('ul',{class:'checklist'},VARS.map(x=>h('li',null,h('label',{class:'check'},
         h('input',{type:'checkbox',id:'e-v-'+x.k,checked:v.checklist[x.k]?'checked':null,onchange:()=>edRenderModal()}),
@@ -1030,7 +1035,7 @@ function doTask(){
   const lines=VARS.map(x=>(p.checklist&&p.checklist[x.k]?'✓ ':'○ ')+x.l);
   const desc='Conteúdo do Editorial com postagem em '+fmtDate(p.date)+'.\n\nVariações:\n'+lines.join('\n')+(p.folder?'\n\nPasta: '+p.folder:'');
   const tid=newId();
-  persist(tid,withLog({title:'Editorial · '+p.title,due,owner:validOwner(p.owner),status,description:desc,blockReason:'',editorialId:id,createdAt:new Date().toISOString()},'Criada pelo Editorial'));
+  persist(tid,withLog({title:'Editorial · '+p.title,due,owner:taskOwner(p.owner),status,description:desc,blockReason:'',editorialId:id,createdAt:new Date().toISOString()},'Criada pelo Editorial'));
   edPersist(id,{...posts[id],todoTaskId:tid});
   edRenderModal(true);
   toast('Tarefa criada no TO-DO para '+fmtDate(due));
@@ -1094,7 +1099,7 @@ function batchRender(focusI){
         batchRender(); toast(fresh.length===1?'1 linha colada':fresh.length+' linhas coladas');
       },
       onkeydown:e=>{ if(e.key==='Enter'){ e.preventDefault(); batchRead(); batchRows.splice(i+1,0,{...batchBlank(),owner:batchRows[i].owner,date:batchRows[i].date}); batchRender(i+1); } }}),
-    h('select',{class:'input b-owner','aria-label':'Responsável, linha '+(i+1)},PEOPLE.map(o=>h('option',{value:o,selected:o===b.owner?'selected':null},o))),
+    h('select',{class:'input b-owner','aria-label':'Responsável, linha '+(i+1)},PEOPLE.concat(BOTH).map(o=>h('option',{value:o,selected:o===b.owner?'selected':null},ownerLabel(o)))),
     h('button',{type:'button',class:'icon-btn','aria-label':'Remover linha '+(i+1),html:ICON.x,onclick:()=>{ batchRead(); batchRows.splice(i,1); if(!batchRows.length) batchRows.push(batchBlank()); batchRender(); }})));
   const modal=h('div',{class:'modal wide',role:'dialog','aria-modal':'true','aria-labelledby':'b-head'},
     h('div',{class:'m-head'},h('h2',{class:'m-title',id:'b-head',style:'font-size:18px;font-weight:700'},'Cadastrar conteúdos em lote'),
@@ -1117,7 +1122,7 @@ function batchSave(){
   const now=Date.now();
   list.forEach((b,k)=>{
     const at=new Date(now+k).toISOString();
-    edPersist(newId(),{title:b.title.trim(),date:b.date,owner:validOwner(b.owner),folder:'',checklist:{},createdAt:at,updatedAt:at});
+    edPersist(newId(),{title:b.title.trim(),date:b.date,owner:taskOwner(b.owner),folder:'',checklist:{},createdAt:at,updatedAt:at});
   });
   try{ localStorage.setItem('remind-kanban-author',list[list.length-1].owner); }catch(e){}
   batchClose(); toast(list.length===1?'1 conteúdo cadastrado':list.length+' conteúdos cadastrados');
