@@ -248,6 +248,10 @@ textarea#f-sub{min-height:72px}
 .ed-card.posted:hover,.ed-row.posted:hover{opacity:.8}
 .ed-card.posted,.ed-card.posted:hover{border-left-color:var(--ok)}
 .ed-card.dragging{opacity:.3}
+.tag-task{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;border-radius:5px;padding:2px 6px;color:#7cc0f5;background:rgba(47,143,220,.16);vertical-align:middle}
+.tag-task svg{width:10px;height:10px}
+.tag-task.done{color:var(--ok);background:rgba(47,179,122,.14)}
+.r-title .tag-task{margin-left:8px}
 .ed-vtags{display:flex;flex-wrap:wrap;gap:4px}
 .ed-vtag{font-size:9.5px;font-weight:700;line-height:1;padding:3px 6px;border-radius:4px;background:var(--card-2);color:var(--faint)}
 .ed-vtag.ok{background:rgba(47,179,122,.16);color:var(--ok)}
@@ -867,11 +871,18 @@ function syncTask(p){
   if(t.due!==due) persist(p.todoTaskId,withLog({...t,due},'Entrega ajustada pelo Editorial para '+fmtDate(due)));
 }
 
+// Tag "Tarefa": o conteúdo já tem tarefa no TO-DO (verde quando concluída).
+function taskTag(p){
+  const t=p.todoTaskId&&tasks[p.todoTaskId]; if(!t) return null;
+  const done=t.status==='concluido';
+  return h('span',{class:'tag-task'+(done?' done':''),title:'Tarefa no TO-DO · entrega '+fmtDate(t.due)+(done?' · concluída':'')},
+    h('span',{html:ICON.check,'aria-hidden':'true',style:'display:flex'}),'Tarefa');
+}
 function postCard(id,p){
   const c=h('button',{type:'button',class:'ed-card'+(p.posted?' posted':''),draggable:'true',onclick:()=>edOpenModal(id)},
     h('span',{class:'t'},p.title||'Sem assunto'),
     h('span',{class:'m'},h('span',null,shortDate(p.date)),h('span',null,'· '+doneCount(p)+'/'+VARS.length),
-      p.posted?h('span',{class:'tag-posted'},'Postado'):null),
+      p.posted?h('span',{class:'tag-posted'},'Postado'):null,taskTag(p)),
     h('span',{class:'ed-vtags'},VARS.map(x=>{ const ok=!!(p.checklist&&p.checklist[x.k]);
       return h('span',{class:'ed-vtag'+(ok?' ok':''),title:x.l+(ok?' · pronto':' · a fazer')},x.s); })));
   c.addEventListener('dragstart',e=>{ dragPost=id; e.dataTransfer.setData('application/x-editorial',id); e.dataTransfer.effectAllowed='move'; c.classList.add('dragging'); });
@@ -923,7 +934,7 @@ function renderList(){
     h('div',{class:'ed-row head'},h('span',null,'Postagem'),h('span',null,'Assunto'),h('span',{class:'r-vars'},'Variações'),h('span',{class:'r-owner'},''),h('span',null,'Status')),
     rows.map(([id,p])=>h('button',{type:'button',class:'ed-row'+(p.posted?' posted':''),onclick:()=>edOpenModal(id)},
       h('span',{class:'r-date'},fmtDate(p.date)),
-      h('span',{class:'r-title'},p.title||'Sem assunto'),
+      h('span',{class:'r-title'},p.title||'Sem assunto',taskTag(p)),
       h('span',{class:'r-vars'},doneCount(p)+'/'+VARS.length),
       h('span',{class:'r-owner'},avatars(taskOwner(p.owner))),
       p.posted?h('span',{class:'tag-posted'},'Postado'):h('span',{class:'tag-pending'},'A postar'))));
@@ -1191,7 +1202,7 @@ render();
     const next={}; snap.docs.forEach(d=>{ next[d.id]=d.data(); });
     tasks=next;
     if(!snap.metadata.fromCache){ clearTimeout(timer); setNote(''); }
-    render();
+    render(); renderEd();
     if(!snap.metadata.fromCache&&!autoStarted){ autoStarted=true; runAuto(); scheduleMidnight(); setTasksReady(); }
   },err=>{
     clearTimeout(timer);
