@@ -284,7 +284,7 @@ function doSend(){
 let cfgDraft=null;
 function openCfg(){ cfgDraft=desafios().map(d=>({...d})); cfgOpen=true; renderCfg(true); }
 function closeCfg(){ cfgOpen=false; cfgDraft=null; mroot().replaceChildren(); }
-function readCfg(){ document.querySelectorAll('.co-cfg-row').forEach((r,i)=>{ const d=cfgDraft[i]; if(!d) return; d.nome=r.querySelector('.c-n').value; d.valor=parseFloat(String(r.querySelector('.c-v').value).replace(/\./g,'').replace(',','.'))||0; }); }
+function readCfg(){ document.querySelectorAll('.co-cfg-list .co-cfg-row').forEach((r,i)=>{ const d=cfgDraft[i]; if(!d) return; d.nome=r.querySelector('.c-n').value; d.valor=parseFloat(String(r.querySelector('.c-v').value).replace(/\./g,'').replace(',','.'))||0; }); }
 function renderCfg(fresh){
   if(!fresh) readCfg();
   const rows=cfgDraft.map((d,i)=>h('div',{class:'co-cfg-row'},
@@ -298,7 +298,7 @@ function renderCfg(fresh){
       h('p',{class:'batch-hint'},'O valor estimado de cada lead vem do principal desafio escolhido. Ao mudar um valor aqui, todos os leads com esse desafio são atualizados.'),
       h('div',{class:'co-cfg-row head'},h('span',null,'Desafio'),h('span',null,'Valor (R$)'),h('span')),
       h('div',{class:'co-cfg-list'},rows),
-      h('div',null,h('button',{type:'button',class:'btn-mini',onclick:()=>{ readCfg(); cfgDraft.push({id:'d'+Date.now().toString(36),nome:'',valor:0}); renderCfg(true); const ns=document.querySelectorAll('.co-cfg-row .c-n'); ns[ns.length-1].focus(); }},'+ Adicionar desafio'))),
+      h('div',null,h('button',{type:'button',class:'btn-mini',onclick:()=>{ readCfg(); cfgDraft.push({id:'d'+Date.now().toString(36),nome:'',valor:0}); renderCfg(true); const ns=document.querySelectorAll('.co-cfg-list .c-n'); ns[ns.length-1].focus(); }},'+ Adicionar desafio'))),
     h('div',{class:'m-foot'},h('span',{class:'spacer'}),
       h('button',{type:'button',class:'btn btn-primary',onclick:()=>{ readCfg(); const list=cfgDraft.filter(d=>d.nome.trim()).map(d=>({...d,nome:d.nome.trim()})); if(!list.length){ toast('Cadastre ao menos um desafio'); return; } putCfg({desafios:list}); closeCfg(); toast('Valores salvos'); }},'Salvar')));
   const ov=h('div',{class:'overlay',onclick:e=>{ if(e.target===ov) closeCfg(); }},modal);
