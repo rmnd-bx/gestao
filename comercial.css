@@ -23,6 +23,10 @@
 .co-auto{display:flex;flex-wrap:wrap;gap:10px 28px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .co-auto>div{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
 .co-auto strong{color:var(--ok);font-variant-numeric:tabular-nums}
+.co-follow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.co-follow label{font-size:13px;font-weight:700}
+.co-follow .input{width:auto;min-width:160px}
+.co-follow small{flex-basis:100%;font-size:11.5px;color:var(--muted)}
 .co-cfg-title{font-size:18px;font-weight:800;letter-spacing:-.02em}
 .co-cfg-list{display:flex;flex-direction:column;gap:8px}
 .co-cfg-row{display:grid;grid-template-columns:minmax(0,1fr) 140px 34px;gap:8px;align-items:center}

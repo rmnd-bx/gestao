@@ -70,9 +70,27 @@ const TASK_RULES={
   qualificado:{title:'Abordagem comercial · ',head:'Fazer a abordagem comercial deste lead qualificado.'},
   followup:{title:'Follow-up · ',head:'Fazer o follow-up deste lead.'}
 };
+// Follow-up agendado (followAt): a tarefa vence 1 dia antes (dia útil). Sem data: 1 dia útil após entrar na etapa.
+function followDue(l){
+  if(!l.followAt) return addBizDays(1);
+  const [y,m,d]=l.followAt.split('-').map(Number);
+  const due=A.bizBefore(A.ymd(new Date(y,m-1,d-1))), t=A.todayStr();
+  return due<t?t:due;
+}
+const statusFor=due=>due<=A.todayStr()?'hoje':due<=A.weekEndStr()?'semana':'backlog';
+const taskIdOf=(id,l)=>'co_'+stageOf(l)+'_'+id+'_'+String(l.stageAt||'').replace(/\D/g,'').slice(0,12);
+// Data de follow-up mudou com o lead já em Follow-up: ajusta o prazo da tarefa aberta (ou cria se não existir).
+function syncFollow(id,l){
+  if(stageOf(l)!=='followup'||!A.addTask) return;
+  const t=A.getTasks()[taskIdOf(id,l)];
+  if(!t){ stageTask(id,l,false); return; }
+  if(t.status==='concluido') return;
+  const due=followDue(l); if(t.due===due) return;
+  A.addTask(taskIdOf(id,l),{...t,due,status:statusFor(due)},'Prazo ajustado pelo Comercial'+(l.followAt?' (follow-up em '+fmtDate(l.followAt)+')':''));
+}
 function stageTask(id,l,auto){
   const st=stageOf(l), R=TASK_RULES[st]; if(!R||!A.addTask) return;
-  const tid='co_'+st+'_'+id+'_'+String(l.stageAt||'').replace(/\D/g,'').slice(0,12);
+  const tid=taskIdOf(id,l);
   if(A.getTasks()[tid]) return;
   const d=desafioOf(l.desafio), who=l.nome+(l.empresa?' ('+l.empresa+')':'');
   const description=R.head+'\n\n'+
@@ -81,10 +99,12 @@ function stageTask(id,l,auto){
     'WhatsApp: '+(l.whatsapp||'—')+'\n'+
     'E-mail: '+(l.email||'—')+'\n'+
     'Principal desafio: '+(d?d.nome:'—')+'\n'+
-    'Valor estimado: '+brl0(valorOf(l))+'\n\n'+
+    'Valor estimado: '+brl0(valorOf(l))+'\n'+
+    (st==='followup'&&l.followAt?'Follow-up agendado para: '+fmtDate(l.followAt)+'\n':'')+'\n'+
     'Abrir o lead: '+leadUrl(id)+'\n\n'+
     'Criada automaticamente pelo Comercial.';
-  A.addTask(tid,{title:R.title+who,due:addBizDays(1),status:'semana',owner:auto?BOTH:(me()||BOTH),description},'Criada pelo Comercial ('+stageName(st)+')');
+  const due=st==='followup'?followDue(l):addBizDays(1);
+  A.addTask(tid,{title:R.title+who,due,status:st==='followup'&&l.followAt?statusFor(due):'semana',owner:auto?BOTH:(me()||BOTH),description},'Criada pelo Comercial ('+stageName(st)+')');
 }
 let autoBusy=false;
 function runAuto(){
@@ -225,14 +245,14 @@ function closeModal(){ openId=null; confirmDel=false; mroot().replaceChildren();
 const g=k=>document.getElementById(k);
 function formValues(){
   return {nome:g('co-nome').value.trim(),empresa:g('co-empresa').value.trim(),desafio:g('co-desafio').value,
-    whatsapp:fmtPhone(g('co-wa').value),email:g('co-email').value.trim(),status:g('co-status').value};
+    whatsapp:fmtPhone(g('co-wa').value),email:g('co-email').value.trim(),status:g('co-status').value,followAt:g('co-follow').value||''};
 }
 function renderModal(fresh){
   const isNew=openId==='new', l=isNew?null:leads[openId];
   if(!isNew&&!l){ closeModal(); return; }
   const vals=!fresh&&g('co-nome')?formValues()
-    :isNew?{nome:'',empresa:'',desafio:'',whatsapp:'',email:'',status:newStage}
-    :{nome:l.nome||'',empresa:l.empresa||'',desafio:l.desafio||'',whatsapp:l.whatsapp||'',email:l.email||'',status:stageOf(l)};
+    :isNew?{nome:'',empresa:'',desafio:'',whatsapp:'',email:'',status:newStage,followAt:''}
+    :{nome:l.nome||'',empresa:l.empresa||'',desafio:l.desafio||'',whatsapp:l.whatsapp||'',email:l.email||'',status:stageOf(l),followAt:l.followAt||''};
   const subText=g('co-sub')?g('co-sub').value:'';
   const focusId=document.activeElement&&document.activeElement.id;
   const who=me();
@@ -246,6 +266,10 @@ function renderModal(fresh){
       oninput:e=>{ e.target.value=fmtPhone(e.target.value); }})),
     F('co-email','E-mail (opcional)',h('input',{class:'input',id:'co-email',type:'email',value:vals.email,placeholder:'nome@empresa.com'})),
     F('co-status','Etapa',sel('co-status',STAGES.map(s=>({v:s.id,l:s.name})),vals.status)));
+  const follow=h('div',{class:'co-follow'},
+    h('label',{for:'co-follow'},'Fazer follow-up no dia'),
+    h('input',{class:'input',id:'co-follow',type:'date',value:vals.followAt}),
+    h('small',null,'A tarefa no TO-DO vence 1 dia útil antes. Sem data: 1 dia útil depois de entrar em Follow-up.'));
   const origem=isNew?'Cadastro manual'+(who?' · '+who:''):(l.origem||'—');
   const auto=h('div',{class:'co-auto'},
     h('div',null,h('span',{class:'sec-label'},'Origem'),h('span',null,origem)),
@@ -261,7 +285,7 @@ function renderModal(fresh){
     act('Enviar WhatsApp',WA,'wa',()=>waLink(g('co-wa').value),'Cadastre o WhatsApp do lead'),
     act('Enviar e-mail',MAIL,'mail',()=>mailOf(g('co-email').value),'Cadastre um e-mail válido'));
   const syncActs=()=>{ acts.children[0].classList.toggle('off',!waLink(g('co-wa').value)); acts.children[1].classList.toggle('off',!mailOf(g('co-email').value)); };
-  const body=h('div',{class:'m-body'},acts,fields,auto);
+  const body=h('div',{class:'m-body'},acts,fields,follow,auto);
 
   if(!isNew){
     const comments=l.comments||[];
@@ -325,7 +349,10 @@ function doSave(){
   const c=readComment(); if(c){ l={...l,comments:(l.comments||[]).concat(c)}; log=c.author+' comentou'; }
   const moved=v.status!==stageOf(before);
   if(moved){ l=markReached({...l,order:null,orderCol:null}); log+=' · movido para '+stageName(v.status); }
-  l=withLog(l,log); put(id,l); if(moved) stageTask(id,l,false); closeModal(); toast('Lead salvo');
+  const fuChanged=(v.followAt||'')!==(before.followAt||'');
+  if(fuChanged&&log==='Editado') log=v.followAt?'Follow-up agendado para '+fmtDate(v.followAt):'Data de follow-up removida';
+  else if(fuChanged) log+=' · '+(v.followAt?'follow-up agendado para '+fmtDate(v.followAt):'data de follow-up removida');
+  l=withLog(l,log); put(id,l); if(moved) stageTask(id,l,false); else if(fuChanged) syncFollow(id,l); closeModal(); toast('Lead salvo');
 }
 function doSend(){
   const id=openId, l=leads[id]; if(!l) return;
