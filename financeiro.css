@@ -26,7 +26,7 @@
 .tile-head .btn-mini{margin-left:auto}
 .tile.accent .btn-mini{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3);color:#fff}
 .tile-foot{margin-top:auto;display:flex;align-items:flex-end;gap:12px;justify-content:space-between;flex-wrap:wrap}
-.tile-big{font-size:clamp(28px,2.6vw,40px);font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tile-big{font-size:clamp(22px,1.9vw,30px);font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tile.small .tile-big{font-size:clamp(20px,1.7vw,26px)}
 .tile-big.neg{color:var(--danger)}
 .tile-side{font-size:12px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
