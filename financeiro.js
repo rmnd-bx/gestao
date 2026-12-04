@@ -730,6 +730,7 @@ function runAutoTasks(){
     const made=[];
     const want=(id,due,data,log)=>{
       if(done[id]||tasks[id]) return;
+      due=A.bizBefore(due);   // sábado/domingo → sexta anterior
       A.addTask(id,{...data,due,status:taskStatus(due),owner:'Danilo'},log);
       done[id]=todayStr(); made.push(data.title);
     };
