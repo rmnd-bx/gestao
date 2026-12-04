@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="financeiro.css">
 <link rel="stylesheet" href="projetos.css">
+<link rel="stylesheet" href="comercial.css">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -370,6 +371,10 @@ button.ed-row:hover{background:var(--card)}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h6"/></svg>
         EDITORIAL <span class="count" id="nav-count-ed"></span>
       </a>
+      <a href="#comercial" id="nav-comercial">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>
+        COMERCIAL <span class="count" id="nav-count-co"></span>
+      </a>
       <a href="#projetos" id="nav-projetos">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 14l2.5 2.5L16 11"/></svg>
         PROJETOS <span class="count" id="nav-count-pj"></span>
@@ -384,6 +389,21 @@ button.ed-row:hover{background:var(--card)}
       </a>
     </nav>
   </aside>
+
+  <main class="main" id="view-comercial" hidden>
+    <header class="top">
+      <h1>COMERCIAL</h1>
+      <span class="spacer"></span>
+      <span class="status-note" id="co-note">Carregando leads…</span>
+      <button type="button" class="btn" id="co-cfg">Valores</button>
+      <button type="button" class="btn btn-primary" id="co-new">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        Novo lead
+      </button>
+    </header>
+    <div class="co-tiles" id="co-tiles"></div>
+    <div class="board-wrap"><div class="board" id="co-board"></div></div>
+  </main>
 
   <main class="main" id="view-financeiro" hidden>
     <header class="top">
@@ -1147,11 +1167,11 @@ function copyFolder(){
 
 /* ----- troca de módulo ----- */
 let currentView=null;
-const VIEWS=['todo','editorial','projetos','financeiro','cadastro'];
+const VIEWS=['todo','editorial','comercial','projetos','financeiro','cadastro'];
 // Ponte para os módulos em arquivos separados (financeiro.js).
 let setDb; const whenDb=new Promise(r=>{ setDb=r; });
 let setTasksReady; const tasksReady=new Promise(r=>{ setTasksReady=r; });
-window.APP={h,ymd,todayStr,fmtDate,fmtStamp,toast,avatar,ICON,newId,PEOPLE,whenDb,onLeave:[],onRoute:[],route:null,go:v=>go(v),
+window.APP={h,ymd,todayStr,fmtDate,fmtStamp,toast,avatar,ICON,newId,PEOPLE,whenDb,me,onLeave:[],onRoute:[],route:null,go:v=>go(v),
   tasksReady,getTasks:()=>tasks,weekEndStr,
   addTask:(id,data,log)=>persist(id,withLog({blockReason:'',createdAt:new Date().toISOString(),...data},log))};
 // Rota "#modulo" ou "#modulo/sub" (ex.: #projetos/abc123 abre a página de um projeto).
@@ -1218,6 +1238,7 @@ render();
 </script>
 <script src="financeiro.js"></script>
 <script src="projetos.js"></script>
+<script src="comercial.js"></script>
 
 </body>
 </html>
