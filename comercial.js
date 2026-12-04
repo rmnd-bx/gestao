@@ -266,7 +266,7 @@ function renderModal(fresh){
       oninput:e=>{ e.target.value=fmtPhone(e.target.value); }})),
     F('co-email','E-mail (opcional)',h('input',{class:'input',id:'co-email',type:'email',value:vals.email,placeholder:'nome@empresa.com'})),
     F('co-status','Etapa',sel('co-status',STAGES.map(s=>({v:s.id,l:s.name})),vals.status)));
-  const follow=h('div',{class:'co-follow'},
+  const follow=h('div',{class:'co-follow',hidden:vals.status==='followup'?null:''},
     h('label',{for:'co-follow'},'Fazer follow-up no dia'),
     h('input',{class:'input',id:'co-follow',type:'date',value:vals.followAt}),
     h('small',null,'A tarefa no TO-DO vence 1 dia útil antes. Sem data: 1 dia útil depois de entrar em Follow-up.'));
@@ -322,6 +322,7 @@ function renderModal(fresh){
   const ov=h('div',{class:'overlay',onclick:e=>{ if(e.target===ov) closeModal(); }},modal);
   mroot().replaceChildren(ov);
   syncActs(); g('co-wa').addEventListener('input',syncActs); g('co-email').addEventListener('input',syncActs);
+  g('co-status').addEventListener('change',e=>{ follow.hidden=e.target.value!=='followup'; });
   g('co-desafio').onchange=e=>{ g('co-valor').textContent=brl0((desafioOf(e.target.value)||{}).valor); };
   const f=g(fresh&&isNew?'co-nome':focusId); if(f) f.focus({preventScroll:true});
 }
