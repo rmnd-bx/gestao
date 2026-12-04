@@ -12,6 +12,13 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="/projetos.css">
 <style>
+/* Barras de rolagem: só a barra móvel, fina e escura; sem fundo e sem setas. */
+::-webkit-scrollbar{width:6px;height:6px;background:transparent}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-button{display:none;width:0;height:0}
+::-webkit-scrollbar-thumb{background:#26272b;border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:#34353a}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#26272b transparent}}
 :root{color-scheme:dark;--bg:#121316;--panel:#17181b;--colbg:#0d0e10;--card:#1f2023;--card-2:#2a2b2f;--line:#2a2b30;--fg:#e8e8ea;--muted:#8c8d93;--faint:#5d5e64;--white:#fff;--c-backlog:#2f8fdc;--ok:#2fb37a;--danger:#f0525f;--font:"Montserrat",system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}

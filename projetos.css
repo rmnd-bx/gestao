@@ -94,7 +94,7 @@ label.pj-step:hover{background:var(--card)}
 /* Cronograma */
 .pj-tl-board{padding:20px 24px 24px}
 .tl-wrap{display:flex;flex-direction:column;min-width:0}
-.tl{--lab:320px;--dayw:30px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#3a3b41 transparent}
+.tl{--lab:320px;--dayw:30px;overflow-x:auto;overflow-y:hidden}
 .tl-in{position:relative;min-width:calc(var(--lab) + var(--days) * var(--dayw))}
 .tl-head,.tl-row{display:grid;grid-template-columns:var(--lab) minmax(0,1fr)}
 .tl-corner,.tl-lab{position:sticky;left:0;z-index:6;background:var(--panel)}
