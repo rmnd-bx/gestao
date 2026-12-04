@@ -57,7 +57,51 @@ function reached(l,sid){
   const i=FUNNEL.indexOf(stageOf(l)), j=FUNNEL.indexOf(sid);
   return i>=0&&j>=0&&i>=j;
 }
-function markReached(l){ const s=stageOf(l); return l.reached&&l.reached[s]?l:{...l,reached:{...(l.reached||{}),[s]:nowIso()}}; }
+// Marca a entrada na etapa atual: stageAt = quando entrou; reached = primeira vez em cada etapa.
+function markReached(l,at){ const s=stageOf(l), t=at||nowIso(); return {...l,stageAt:t,reached:l.reached&&l.reached[s]?l.reached:{...(l.reached||{}),[s]:t}}; }
+
+/* ---------- regras automáticas ---------- */
+// Qualificado → tarefa "Abordagem comercial"; Follow-up → tarefa "Follow-up" (prazo: 1 dia útil).
+// Abordados há 1 semana → vai sozinho para Follow-up.
+const BOTH='Ambos', WEEK=7*864e5;
+function addBizDays(n){ const d=new Date(); while(n>0){ d.setDate(d.getDate()+1); const w=d.getDay(); if(w!==0&&w!==6) n--; } return A.ymd(d); }
+const leadUrl=id=>location.origin+location.pathname+'#comercial/'+id;
+const TASK_RULES={
+  qualificado:{title:'Abordagem comercial · ',head:'Fazer a abordagem comercial deste lead qualificado.'},
+  followup:{title:'Follow-up · ',head:'Fazer o follow-up deste lead.'}
+};
+function stageTask(id,l,auto){
+  const st=stageOf(l), R=TASK_RULES[st]; if(!R||!A.addTask) return;
+  const tid='co_'+st+'_'+id+'_'+String(l.stageAt||'').replace(/\D/g,'').slice(0,12);
+  if(A.getTasks()[tid]) return;
+  const d=desafioOf(l.desafio), who=l.nome+(l.empresa?' ('+l.empresa+')':'');
+  const description=R.head+'\n\n'+
+    'Lead: '+(l.nome||'—')+'\n'+
+    'Empresa: '+(l.empresa||'—')+'\n'+
+    'WhatsApp: '+(l.whatsapp||'—')+'\n'+
+    'E-mail: '+(l.email||'—')+'\n'+
+    'Principal desafio: '+(d?d.nome:'—')+'\n'+
+    'Valor estimado: '+brl0(valorOf(l))+'\n\n'+
+    'Abrir o lead: '+leadUrl(id)+'\n\n'+
+    'Criada automaticamente pelo Comercial.';
+  A.addTask(tid,{title:R.title+who,due:addBizDays(1),status:'semana',owner:auto?BOTH:(me()||BOTH),description},'Criada pelo Comercial ('+stageName(st)+')');
+}
+let autoBusy=false;
+function runAuto(){
+  if(!loaded||autoBusy) return;
+  autoBusy=true;
+  try{
+    const now=Date.now();
+    for(const [id,l] of Object.entries(leads)){
+      if(stageOf(l)!=='abordado') continue;
+      const since=l.stageAt||(l.reached&&l.reached.abordado)||l.updatedAt||l.createdAt; if(!since) continue;
+      const t=Date.parse(since); if(!(now-t>=WEEK)) continue;
+      // Data fixa (entrada + 7 dias): se as duas pessoas estiverem com o sistema aberto, gravam a mesma coisa.
+      const n=withLog(markReached({...l,status:'followup',order:null,orderCol:null},new Date(t+WEEK).toISOString()),'Movido automaticamente para Follow-up (1 semana em Abordados)');
+      put(id,n); stageTask(id,n,true);
+    }
+  } finally { autoBusy=false; }
+}
 // Comentário novo de outra pessoa.
 function lastOther(l){ const m=me(); if(!m) return ''; return (l.comments||[]).filter(c=>c.author&&c.author!==m).reduce((x,c)=>c.at>x?c.at:x,''); }
 function unread(l){ const m=me(), at=lastOther(l); if(!m||!at) return false; return at>((l.seen&&l.seen[m])||''); }
@@ -103,7 +147,7 @@ function dropAt(id,stage,beforeId,shown){
   all.splice(at,0,id);
   all.forEach((k,i)=>{
     const x=leads[k], o=i*10;
-    if(k===id){ let n={...x,status:stage.id,order:o,orderCol:stage.id}; if(moved) n=withLog(markReached(n),'Movido para '+stage.name); put(k,n); }
+    if(k===id){ let n={...x,status:stage.id,order:o,orderCol:stage.id}; if(moved) n=withLog(markReached(n),'Movido para '+stage.name); put(k,n); if(moved) stageTask(k,n,false); }
     else if(x.order!==o||x.orderCol!==stage.id) put(k,{...x,order:o,orderCol:stage.id});
   });
 }
@@ -177,7 +221,7 @@ function render(){
 /* ---------- modal do lead ---------- */
 const mroot=()=>{ let r=document.getElementById('co-modal-root'); if(!r){ r=h('div',{id:'co-modal-root'}); document.body.append(r); } return r; };
 function openModal(id,stage){ const seen=id!=='new'&&markSeen(id); openId=id; newStage=stage||'lead'; histOpen=false; confirmDel=false; renderModal(true); if(seen) render(); }
-function closeModal(){ openId=null; confirmDel=false; mroot().replaceChildren(); }
+function closeModal(){ openId=null; confirmDel=false; mroot().replaceChildren(); if(/^#comercial\//.test(location.hash)) history.replaceState(null,'','#comercial'); }
 const g=k=>document.getElementById(k);
 function formValues(){
   return {nome:g('co-nome').value.trim(),empresa:g('co-empresa').value.trim(),desafio:g('co-desafio').value,
@@ -270,7 +314,8 @@ function validate(v){
 function doCreate(){
   const v=formValues(); if(!validate(v)) return;
   const who=me(), id='l'+newId().slice(1);
-  put(id,withLog(markReached({...v,origem:'Cadastro manual'+(who?' · '+who:''),comments:[],createdAt:nowIso(),createdBy:who||''}),'Cadastrado em '+stageName(v.status)+(who?' por '+who:'')));
+  const n=withLog(markReached({...v,origem:'Cadastro manual'+(who?' · '+who:''),comments:[],createdAt:nowIso(),createdBy:who||''}),'Cadastrado em '+stageName(v.status)+(who?' por '+who:''));
+  put(id,n); stageTask(id,n,false);
   closeModal(); toast('Lead cadastrado');
 }
 function doSave(){
@@ -278,8 +323,9 @@ function doSave(){
   const v=formValues(); if(!validate(v)) return;
   let l={...before,...v}, log='Editado';
   const c=readComment(); if(c){ l={...l,comments:(l.comments||[]).concat(c)}; log=c.author+' comentou'; }
-  if(v.status!==stageOf(before)){ l=markReached({...l,order:null,orderCol:null}); log+=' · movido para '+stageName(v.status); }
-  put(id,withLog(l,log)); closeModal(); toast('Lead salvo');
+  const moved=v.status!==stageOf(before);
+  if(moved){ l=markReached({...l,order:null,orderCol:null}); log+=' · movido para '+stageName(v.status); }
+  l=withLog(l,log); put(id,l); if(moved) stageTask(id,l,false); closeModal(); toast('Lead salvo');
 }
 function doSend(){
   const id=openId, l=leads[id]; if(!l) return;
@@ -321,19 +367,23 @@ document.getElementById('co-new').addEventListener('click',()=>openModal('new','
 document.getElementById('co-cfg').addEventListener('click',openCfg);
 document.addEventListener('keydown',e=>{ if(e.key!=='Escape') return; if(openId) closeModal(); if(cfgOpen) closeCfg(); });
 A.onLeave.push(()=>{ if(openId) closeModal(); if(cfgOpen) closeCfg(); });
-A.onRoute.push(v=>{ if(v==='comercial') render(); });
+// A rota inicial já foi tratada antes deste arquivo carregar: guarda o lead pedido no link.
+let pendingOpen=A.route&&A.route.view==='comercial'&&A.route.sub?A.route.sub:null;
+A.onRoute.push((v,sub)=>{ if(v!=='comercial') return; render(); if(sub){ if(leads[sub]) openModal(sub); else pendingOpen=sub; } });
+function afterLoad(){ if(pendingOpen&&leads[pendingOpen]){ const id=pendingOpen; pendingOpen=null; openModal(id); } A.tasksReady.then(runAuto); }
+setInterval(runAuto,60*60*1000);
 
 A.whenDb.then(db=>{
   const note=document.getElementById('co-note');
   if(!db){
     try{ const s=JSON.parse(localStorage.getItem(LKEY)||'{}'); leads=s.leads||{}; if(s.cfg) cfg={...cfg,...s.cfg}; }catch(e){}
-    loaded=true; note.textContent='Salvando só neste navegador'; render(); return;
+    loaded=true; note.textContent='Salvando só neste navegador'; render(); afterLoad(); return;
   }
   cdb=db;
   db.collection('leads').onSnapshot(snap=>{
     const next={}; snap.docs.forEach(d=>{ next[d.id]=d.data(); }); leads=next;
     if(!snap.metadata.fromCache){ loaded=true; note.textContent=''; }
-    render();
+    render(); if(loaded) afterLoad();
   },()=>{ note.textContent='Não foi possível carregar os leads'; });
   db.doc('meta/comercial').onSnapshot(s=>{ if(s.exists) cfg={...cfg,...s.data()}; render(); },()=>{});
 });
