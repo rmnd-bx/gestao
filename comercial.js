@@ -109,19 +109,29 @@ function dropAt(id,stage,beforeId,shown){
 }
 function cardEl(id,l){
   const ncom=(l.comments||[]).length, nu=unread(l), wa=waLink(l.whatsapp);
-  const c=h('button',{type:'button',class:'card co-card'+(nu?' card-unread':''),draggable:'true','data-id':id,onclick:()=>openModal(id)},
+  const mail=l.email&&/@/.test(l.email)?'mailto:'+l.email.trim():null;
+  const stop=e=>e.stopPropagation();
+  const act=(label,icon,href,cls,missing,blank)=>href
+    ?h('a',{class:'co-act '+cls,href,title:'Enviar '+label,target:blank?'_blank':null,rel:blank?'noopener':null,draggable:'false',onclick:stop,onkeydown:stop},h('span',{html:icon,'aria-hidden':'true',style:'display:flex'}),label)
+    :h('span',{class:'co-act off',title:missing},h('span',{html:icon,'aria-hidden':'true',style:'display:flex'}),label);
+  // O card é um "div" clicável (e não um botão) para poder ter links de ação dentro.
+  const c=h('div',{class:'card co-card'+(nu?' card-unread':''),role:'button',tabindex:'0',draggable:'true','data-id':id,onclick:()=>openModal(id),
+      onkeydown:e=>{ if(e.target===c&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); openModal(id); } }},
     h('div',{class:'co-top'},
       h('p',{class:'card-title'},l.nome||'Sem nome'),
       h('span',{class:'co-val'},brl0(valorOf(l)))),
     l.empresa?h('p',{class:'co-emp'},l.empresa):null,
+    h('div',{class:'co-acts'},
+      act('WhatsApp',WA,wa,'wa','Sem WhatsApp cadastrado',true),
+      act('E-mail',MAIL,mail,'mail','Sem e-mail cadastrado',false)),
     h('div',{class:'card-foot'},
-      wa?h('a',{class:'co-wa',href:wa,target:'_blank',rel:'noopener',title:'Abrir no WhatsApp',onclick:e=>e.stopPropagation()},h('span',{html:WA,'aria-hidden':'true',style:'display:flex'}),fmtPhone(l.whatsapp))
-        :h('span',{class:'co-origem'},l.origem||'—'),
+      h('span',{class:'co-origem'},l.whatsapp?fmtPhone(l.whatsapp):(l.origem||'—')),
       ncom?h('span',{class:'c-count'+(nu?' new':''),title:ncom+' comentário(s)'+(nu?' · comentário novo':'')},h('span',{html:ICON.chat,'aria-hidden':'true',style:'display:flex'}),ncom):null));
   c.addEventListener('dragstart',e=>{ dragId=id; e.dataTransfer.setData('text/plain',id); e.dataTransfer.effectAllowed='move'; c.classList.add('dragging'); });
   c.addEventListener('dragend',()=>{ dragId=null; c.classList.remove('dragging'); document.querySelectorAll('#co-board .drop-line').forEach(x=>x.remove()); document.querySelectorAll('#co-board .col-body.over').forEach(x=>x.classList.remove('over')); });
   return c;
 }
+const MAIL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>';
 const WA='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.6-2-1-1 .8a4 4 0 0 1-1.7-1.7l.8-1-1-2z"/></svg>';
 
 function tiles(all){

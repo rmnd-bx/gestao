@@ -16,8 +16,13 @@
 .co-top .card-title{flex:1;min-width:0}
 .co-val{flex:none;font-size:12px;font-weight:700;color:var(--ok);font-variant-numeric:tabular-nums}
 .co-emp{margin:-4px 0 0;font-size:12px;color:var(--muted);font-weight:600;overflow-wrap:anywhere}
-.co-wa{display:inline-flex;align-items:center;gap:5px;color:var(--muted);text-decoration:none;font-weight:600}
-.co-wa:hover{color:#25d366}
+.co-acts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.co-act{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--card-2);border-radius:7px;padding:7px 8px;font-size:11px;font-weight:700;color:var(--fg);text-decoration:none;white-space:nowrap;min-width:0;overflow:hidden;cursor:pointer;transition:border-color .15s,color .15s}
+.co-act svg{width:13px;height:13px}
+.co-act.wa:hover{border-color:#25d366;color:#25d366}
+.co-act.mail:hover{border-color:#7cc0f5;color:#7cc0f5}
+.co-act.off{opacity:.35;cursor:inherit}
+.co-card:focus-visible{outline:2px solid var(--faint);outline-offset:2px}
 .co-origem{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .co-auto{display:flex;flex-wrap:wrap;gap:10px 28px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .co-auto>div{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
