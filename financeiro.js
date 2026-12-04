@@ -63,18 +63,21 @@ function putCfg(next){
 }
 
 /* ---------- regras de cálculo ---------- */
-// Receita: {name, clientId, total, n, first, received:{k:iso}}
+// Receita: {name, clientId, total, n, first, freq, received:{k:iso}}
+// freq 'anual': uma parcela por ano (total = valor anual × anos); senão, parcelas mensais.
+const recAnual=r=>r.freq==='anual';
 function recInst(r,k){
   const n=Math.max(1,parseInt(r.n)||1), total=+r.total||0;
   const base=Math.floor(total*100/n)/100;
   const val=k===n-1?r2(total-base*(n-1)):base;
-  const date=addMonths(r.first,k);
+  const date=addMonths(r.first,recAnual(r)?k*12:k);
   const got=r.received&&r.received[k];
   return {k,n,val,date,got,status:got?'recebido':date<todayStr()?'atrasado':'aberto'};
 }
 function recOcc(r,ym){
   if(!r.first) return null;
-  const k=monthsBetween(ymOf(r.first),ym), n=Math.max(1,parseInt(r.n)||1);
+  let k=monthsBetween(ymOf(r.first),ym); const n=Math.max(1,parseInt(r.n)||1);
+  if(recAnual(r)){ if(k%12) return null; k=k/12; }
   return k<0||k>=n?null:recInst(r,k);
 }
 // Despesa: {name, amount, kind, n, first, end, method, cardId, paid:{k:iso}}
@@ -354,7 +357,7 @@ function viewReceitas(){
       h('span',{class:'name'},r.name||'Sem nome'),
       cl?(cl.nome||cl.razao||'—'):'—',
       h('span',{class:'num'},brl(r.total)),
-      o.k+1+'/'+o.n,
+      recAnual(r)?'Ano '+(o.k+1)+'/'+o.n:o.k+1+'/'+o.n,
       h('span',{class:'num'},brl(o.val)),
       fmtDate(o.date),
       stTag(o.status),
@@ -366,7 +369,7 @@ function viewReceitas(){
   const entSec=h('section',{class:'fin-sec'},
     h('div',{class:'fin-sec-head'},h('span',{class:'dot',style:'background:var(--c-rec)'}),h('h2',null,'Entradas'),h('span',{class:'sum'},brl(t.ent))),
     h('div',{class:'tbl-wrap'},h('table',{class:'tbl'},
-      h('thead',null,h('tr',null,['Projeto','Cliente','Valor total','Parcela','Valor mensal','Recebimento','Status',''].map(x=>h('th',null,x)))),entBody)));
+      h('thead',null,h('tr',null,['Projeto','Cliente','Valor total','Parcela','Valor da parcela','Recebimento','Status',''].map(x=>h('th',null,x)))),entBody)));
 
   // Saídas (despesas normais + uma linha por cartão com os itens embaixo)
   const groups=[];
@@ -451,7 +454,7 @@ function copyLink(token){
 function openM(type,id){
   const src=id&&id!=='new'?S[{receita:'receitas',despesa:'despesas',cartao:'cartoes',cliente:'clientes'}[type]]?.[id]:null;
   let draft;
-  if(type==='receita') draft=src?{...src}:{name:'',clientId:'',total:'',n:1,first:curYM===todayStr().slice(0,7)?todayStr():curYM+'-10',received:{}};
+  if(type==='receita') draft=src?{...src,freq:src.freq||'mensal',annual:recAnual(src)?r2((+src.total||0)/Math.max(1,parseInt(src.n)||1)):''}:{name:'',clientId:'',total:'',annual:'',freq:'mensal',n:1,first:curYM===todayStr().slice(0,7)?todayStr():curYM+'-10',received:{}};
   else if(type==='despesa') draft=src?{...src}:{name:'',amount:'',kind:'mensal',n:2,first:curYM===todayStr().slice(0,7)?todayStr():curYM+'-10',end:'',method:'pix',cardId:Object.keys(S.cartoes)[0]||'',paid:{}};
   else if(type==='cartao') draft=src?{...src}:{name:'',last4:'',dueDay:10,closingDay:3,limit:'',paid:{}};
   else if(type==='cliente') draft=src?{...src}:{nome:'',doc:'',razao:'',responsavel:'',telefone:'',email:'',endereco:'',dataEntrada:todayStr(),cep:'',rua:'',numero:'',complemento:'',bairro:'',cidade:'',uf:''};  else if(type==='saldo') draft={value:balance()};
@@ -510,13 +513,18 @@ function renderModalBody(fresh){
     title=isNew?'Nova receita':'Receita';
     const n=Math.max(1,parseInt(d.n)||1);
     const clientOpts=[['','— Sem cliente —'],...Object.entries(S.clientes).sort((a,b)=>(a[1].nome||'').localeCompare(b[1].nome||'')).map(([id,c])=>[id,c.nome||'Sem nome'])];
+    const anual=recAnual(d);
     body.push(h('div',{class:'fields four'},
       F('Nome do projeto','name',inp('name','text',{placeholder:'Ex.: Site institucional'}),true),
       F('Cliente','clientId',selEl('clientId',clientOpts)),
-      F('Valor total (R$)','total',inp('total','number',{min:'0',step:'0.01',inputmode:'decimal'})),
-      F('Quantidade de parcelas','n',inp('n','number',{min:'1',step:'1'})),
+      F('Tipo','freq',selEl('freq',[['mensal','Parcelas mensais'],['anual','Anual']],true)),
+      anual?F('Valor por ano (R$)','annual',inp('annual','number',{min:'0',step:'0.01',inputmode:'decimal'}))
+        :F('Valor total (R$)','total',inp('total','number',{min:'0',step:'0.01',inputmode:'decimal'})),
+      F(anual?'Quantidade de anos':'Quantidade de parcelas','n',inp('n','number',{min:'1',step:'1'})),
       F('Data do 1º recebimento','first',inp('first','date'))));
-    body.push(h('p',{class:'calc'},'Valor mensal: ',h('strong',null,brl((+d.total||0)/n)),n>1?' · última parcela em '+(d.first?fmtDate(addMonths(d.first,n-1)):'—'):''));
+    body.push(anual
+      ?h('p',{class:'calc'},'Recebe ',h('strong',null,brl(+d.annual||0)),' uma vez por ano',n>1?' · total de '+brl((+d.annual||0)*n)+' em '+n+' anos · último recebimento em '+(d.first?fmtDate(addMonths(d.first,(n-1)*12)):'—'):'')
+      :h('p',{class:'calc'},'Valor mensal: ',h('strong',null,brl((+d.total||0)/n)),n>1?' · última parcela em '+(d.first?fmtDate(addMonths(d.first,n-1)):'—'):''));
     if(!isNew&&d.first){
       const o=recOcc(d,M.ym);
       if(o) body.push(payToggle(o.got,'Parcela '+(o.k+1)+'/'+o.n+' de '+ymLabel(M.ym)+' recebida',brl(o.val)+' · '+fmtDate(o.date),on=>{ const rec={...(d.received||{})}; if(on) rec[o.k]=nowIso(); else delete rec[o.k]; d.received=rec; }));
@@ -526,10 +534,13 @@ function renderModalBody(fresh){
     if(!isNew) foot.unshift(delBtn(()=>{ if(confirm('Excluir a receita "'+(d.name||'')+'" e todas as parcelas?')){ del('receitas',M.id); closeM(); toast('Receita excluída'); } }));
     foot.push(saveBtn(()=>{
       if(!d.name.trim()){ focus('m-name','Dê um nome ao projeto'); return; }
-      if(!(+d.total>0)){ focus('m-total','Informe o valor total'); return; }
+      const nn=Math.max(1,parseInt(d.n)||1);
+      if(recAnual(d)){ if(!(+d.annual>0)){ focus('m-annual','Informe o valor por ano'); return; } }
+      else if(!(+d.total>0)){ focus('m-total','Informe o valor total'); return; }
       if(!d.first){ focus('m-first','Informe a data do 1º recebimento'); return; }
       const id=isNew?newId():M.id;
-      put('receitas',id,{...d,name:d.name.trim(),total:r2(d.total),n:Math.max(1,parseInt(d.n)||1),updatedAt:nowIso(),createdAt:d.createdAt||nowIso()});
+      const {annual,...rest}=d;
+      put('receitas',id,{...rest,freq:recAnual(d)?'anual':'mensal',name:d.name.trim(),total:recAnual(d)?r2(+annual*nn):r2(d.total),n:nn,updatedAt:nowIso(),createdAt:d.createdAt||nowIso()});
       closeM(); toast('Receita salva');
     }));
   }
