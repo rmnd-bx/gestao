@@ -132,7 +132,7 @@ function tiles(all){
   const won=all.filter(l=>stageOf(l)==='ganho');
   const T=(label,v,side,cls)=>h('div',{class:'co-tile'+(cls?' '+cls:'')},h('span',{class:'tile-label'},label),h('div',{class:'co-tile-foot'},h('span',{class:'co-big'},v),side?h('span',{class:'co-side'},side):null));
   return [
-    T('Total de leads',total,null,'accent'),
+    T('Total de leads',total,null),
     T('Qualificados',n('qualificado'),pct(n('qualificado'))),
     T('Abordados',n('abordado'),pct(n('abordado'))),
     T('Reuniões marcadas',n('reuniao'),pct(n('reuniao'))),
