@@ -70,11 +70,11 @@ const TASK_RULES={
   qualificado:{title:'Abordagem comercial · ',head:'Fazer a abordagem comercial deste lead qualificado.'},
   followup:{title:'Follow-up · ',head:'Fazer o follow-up deste lead.'}
 };
-// Follow-up agendado (followAt): a tarefa vence 1 dia antes (dia útil). Sem data: 1 dia útil após entrar na etapa.
+// Follow-up agendado (followAt): a tarefa vence no próprio dia (fim de semana: sexta anterior). Sem data: 1 dia útil após entrar na etapa.
 function followDue(l){
   if(!l.followAt) return addBizDays(1);
   const [y,m,d]=l.followAt.split('-').map(Number);
-  const due=A.bizBefore(A.ymd(new Date(y,m-1,d-1))), t=A.todayStr();
+  const due=A.bizBefore(A.ymd(new Date(y,m-1,d))), t=A.todayStr();
   return due<t?t:due;
 }
 const statusFor=due=>due<=A.todayStr()?'hoje':due<=A.weekEndStr()?'semana':'backlog';
@@ -269,7 +269,7 @@ function renderModal(fresh){
   const follow=h('div',{class:'co-follow',hidden:vals.status==='followup'?null:''},
     h('label',{for:'co-follow'},'Fazer follow-up no dia'),
     h('input',{class:'input',id:'co-follow',type:'date',value:vals.followAt}),
-    h('small',null,'A tarefa no TO-DO vence 1 dia útil antes. Sem data: 1 dia útil depois de entrar em Follow-up.'));
+    h('small',null,'A tarefa no TO-DO vence nesse dia. Sem data: 1 dia útil depois de entrar em Follow-up.'));
   const origem=isNew?'Cadastro manual'+(who?' · '+who:''):(l.origem||'—');
   const auto=h('div',{class:'co-auto'},
     h('div',null,h('span',{class:'sec-label'},'Origem'),h('span',null,origem)),
