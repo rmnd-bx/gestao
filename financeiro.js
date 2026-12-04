@@ -335,6 +335,8 @@ function rowEl(cls,cells,onopen){
   return tr;
 }
 const stop=fn=>e=>{ e.stopPropagation(); fn(); };
+const openCards=new Set();   // faturas de cartão expandidas na tabela de Saídas (começam fechadas)
+const PEN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
 const stTag=s=>h('span',{class:'st '+s},{aberto:'Em aberto',atrasado:'Atrasado',recebido:'Recebido',pago:'Pago'}[s]);
 function okBtn(label,fn){ return h('button',{type:'button',class:'btn-ok',title:label,'aria-label':label,html:ICON.check,onclick:stop(fn)}); }
 
@@ -377,12 +379,18 @@ function viewReceitas(){
   for(const cid of Object.keys(S.cartoes)){
     const inv=invoice(cid,curYM); if(!inv||!inv.items.length) continue;
     const c=inv.c;
-    const rows=[rowEl('card-row',[
-      h('span',null,h('span',{class:'name'},'Fatura '+(c.name||'Cartão')+(c.last4?' •••• '+c.last4:'')),h('span',{class:'sub-txt'},inv.items.length+(inv.items.length===1?' item':' itens')+(c.limit?' · limite '+brl0(c.limit):''))),
+    const open=openCards.has(cid);
+    const tog=()=>{ if(openCards.has(cid)) openCards.delete(cid); else openCards.add(cid); render(); };
+    const rows=[rowEl('card-row'+(open?' open':''),[
+      h('span',{class:'card-name'},h('span',{class:'chev','aria-hidden':'true'}),h('span',null,h('span',{class:'name'},'Fatura '+(c.name||'Cartão')+(c.last4?' •••• '+c.last4:'')),h('span',{class:'sub-txt'},inv.items.length+(inv.items.length===1?' item':' itens')+(c.limit?' · limite '+brl0(c.limit):'')))),
       h('span',{class:'num'},brl(inv.total)),'—','—','Cartão de crédito',fmtDate(inv.due),stTag(inv.status),
-      h('span',{class:'row-act'},inv.status!=='pago'?okBtn('Marcar fatura como paga',()=>toggleInvoice(cid,curYM)):null)
-    ],()=>openM('cartao',cid))];
-    inv.items.sort((a,b)=>(a[1].name||'')<(b[1].name||'')?-1:1).forEach(([id,d,o])=>rows.push(desRow(id,d,o,true)));
+      h('span',{class:'row-act'},
+        h('button',{type:'button',class:'btn-ok edit',title:'Editar cartão','aria-label':'Editar cartão',html:PEN,onclick:stop(()=>openM('cartao',cid))}),
+        inv.status!=='pago'?okBtn('Marcar fatura como paga',()=>toggleInvoice(cid,curYM)):null)
+    ],tog)];
+    rows[0].setAttribute('aria-expanded',open?'true':'false');
+    rows[0].title=open?'Recolher itens da fatura':'Ver itens da fatura';
+    if(open) inv.items.sort((a,b)=>(a[1].name||'')<(b[1].name||'')?-1:1).forEach(([id,d,o])=>rows.push(desRow(id,d,o,true)));
     groups.push({date:inv.due,rows});
   }
   groups.sort((a,b)=>a.date<b.date?-1:1);
