@@ -585,7 +585,7 @@ function renderModalBody(fresh){
     if(!isNew) foot.push(delBtn(()=>{ if(confirm('Excluir a despesa "'+(d.name||'')+'"?')){ del('despesas',M.id); closeM(); toast('Despesa excluída'); } }));
     foot.push(saveBtn(()=>{
       if(!d.name.trim()){ focus('m-name','Dê um nome à despesa'); return; }
-      if(!(+d.amount>0)){ focus('m-amount','Informe o valor'); return; }
+      if(String(d.amount??'').trim()===''||!(+d.amount>=0)){ focus('m-amount','Informe o valor (pode ser 0)'); return; }
       if(!d.first){ focus('m-first','Informe a data'); return; }
       if(d.method==='cartao'&&!S.cartoes[d.cardId]){ toast('Escolha ou cadastre um cartão'); return; }
       const id=isNew?newId():M.id;
