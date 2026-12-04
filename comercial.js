@@ -108,13 +108,12 @@ function dropAt(id,stage,beforeId,shown){
   });
 }
 function cardEl(id,l){
-  const ncom=(l.comments||[]).length, nu=unread(l), d=desafioOf(l.desafio), wa=waLink(l.whatsapp);
+  const ncom=(l.comments||[]).length, nu=unread(l), wa=waLink(l.whatsapp);
   const c=h('button',{type:'button',class:'card co-card'+(nu?' card-unread':''),draggable:'true','data-id':id,onclick:()=>openModal(id)},
     h('div',{class:'co-top'},
       h('p',{class:'card-title'},l.nome||'Sem nome'),
       h('span',{class:'co-val'},brl0(valorOf(l)))),
     l.empresa?h('p',{class:'co-emp'},l.empresa):null,
-    d?h('span',{class:'co-tag'},d.nome):null,
     h('div',{class:'card-foot'},
       wa?h('a',{class:'co-wa',href:wa,target:'_blank',rel:'noopener',title:'Abrir no WhatsApp',onclick:e=>e.stopPropagation()},h('span',{html:WA,'aria-hidden':'true',style:'display:flex'}),fmtPhone(l.whatsapp))
         :h('span',{class:'co-origem'},l.origem||'—'),
