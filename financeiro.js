@@ -81,10 +81,24 @@ function recOcc(r,ym){
 // kind 'anual': cobra o valor uma vez por ano, na data do 1º vencimento (k = nº do ano).
 const recur=d=>d.kind==='mensal'||d.kind==='anual';
 function desTotalN(d){ return recur(d)?Infinity:d.kind==='parcelada'?Math.max(1,parseInt(d.n)||1):1; }
+// Recorrentes têm valor variável: vals={k:valor} guarda cada mudança a partir da ocorrência k.
+// Vale o último valor com chave <= k; meses anteriores à mudança mantêm o valor antigo.
+function desVal(d,k){
+  if(!recur(d)||!d.vals) return +d.amount||0;
+  const ks=Object.keys(d.vals).map(Number).sort((a,b)=>a-b);
+  let v=d.vals[ks[0]];
+  for(const x of ks){ if(x<=k) v=d.vals[x]; else break; }
+  return +v||0;
+}
+// Índice da ocorrência a partir do mês ym (anual: a próxima cobrança anual).
+function desKFrom(d,ym){
+  const k=monthsBetween(ymOf(d.first),ym);
+  return Math.max(0,d.kind==='anual'?Math.ceil(k/12):k);
+}
 function desInst(d,k){
   const date=addMonths(d.first,d.kind==='anual'?k*12:k);
   const got=d.paid&&d.paid[k];
-  return {k,val:+d.amount||0,date,got,status:got?'pago':date<todayStr()?'atrasado':'aberto'};
+  return {k,val:desVal(d,k),date,got,status:got?'pago':date<todayStr()?'atrasado':'aberto'};
 }
 function desOcc(d,ym){
   if(!d.first) return null;
@@ -463,7 +477,7 @@ function openM(type,id){
   const src=id&&id!=='new'?S[{receita:'receitas',despesa:'despesas',cartao:'cartoes',cliente:'clientes'}[type]]?.[id]:null;
   let draft;
   if(type==='receita') draft=src?{...src}:{name:'',clientId:'',total:'',n:1,first:curYM===todayStr().slice(0,7)?todayStr():curYM+'-10',received:{}};
-  else if(type==='despesa') draft=src?{...src}:{name:'',amount:'',kind:'mensal',n:2,first:curYM===todayStr().slice(0,7)?todayStr():curYM+'-10',end:'',method:'pix',cardId:Object.keys(S.cartoes)[0]||'',paid:{}};
+  else if(type==='despesa') draft=src?{...src,...(recur(src)&&src.first?{amount:desVal(src,desKFrom(src,curYM))}:{})}:{name:'',amount:'',kind:'mensal',n:2,first:curYM===todayStr().slice(0,7)?todayStr():curYM+'-10',end:'',method:'pix',cardId:Object.keys(S.cartoes)[0]||'',paid:{}};
   else if(type==='cartao') draft=src?{...src}:{name:'',last4:'',dueDay:10,closingDay:3,limit:'',paid:{}};
   else if(type==='cliente') draft=src?{...src}:{nome:'',doc:'',razao:'',responsavel:'',telefone:'',email:'',endereco:'',dataEntrada:todayStr(),cep:'',rua:'',numero:'',complemento:'',bairro:'',cidade:'',uf:''};  else if(type==='saldo') draft={value:balance()};
   else if(type==='config') draft={taxRate:cfg.taxRate||0};
@@ -554,12 +568,15 @@ function renderModalBody(fresh){
     if(d.kind==='parcelada') fields.push(F('Quantidade de parcelas','n',inp('n','number',{min:'1',step:'1'})));
     fields.push(F(d.method==='cartao'?'Mês da 1ª fatura':'Data do 1º vencimento','first',inp('first','date')));
     if(recur(d)) fields.push(F('Encerrar em (opcional)','end',inp('end','date')));
+    const src0=!isNew&&S.despesas[M.id];
     fields.push(F('Forma de pagamento','method',selEl('method',Object.entries(METHODS),true)));
     if(d.method==='cartao') fields.push(F('Cartão','cardId',cards.length?selEl('cardId',cards.map(([id,c])=>[id,(c.name||'Cartão')+(c.last4?' •••• '+c.last4:'')])):h('button',{type:'button',class:'btn',onclick:()=>{ closeM(); openM('cartao','new'); }},'Cadastrar um cartão primeiro')));
     body.push(h('div',{class:'fields four'},fields));
     const taxCb=h('input',{type:'checkbox',checked:isTax(d)?'checked':null});
     taxCb.addEventListener('change',()=>{ d.tax=taxCb.checked; });
     body.push(h('label',{class:'pay-toggle'},taxCb,h('span',null,'É imposto'),h('small',null,'DAS, DARF, ISS… entra no card de Impostos')));
+    if(src0&&recur(src0)&&recur(d)&&src0.kind===d.kind&&src0.first===d.first)
+      body.push(h('p',{class:'m-note'},'Valor variável: mudar o valor vale a partir de '+ymLabel(ymOf(desInst(d,desKFrom(d,M.ym)).date))+' e para os próximos meses. Os meses anteriores mantêm o valor que tinham.'));
     if(d.method==='cartao') body.push(h('p',{class:'m-note'},'Itens no cartão aparecem embaixo da fatura e não somam nas despesas: só o total da fatura conta.'));
     else if(!isNew&&d.first){
       const o=desOcc(d,M.ym);
@@ -572,7 +589,14 @@ function renderModalBody(fresh){
       if(!d.first){ focus('m-first','Informe a data'); return; }
       if(d.method==='cartao'&&!S.cartoes[d.cardId]){ toast('Escolha ou cadastre um cartão'); return; }
       const id=isNew?newId():M.id;
-      put('despesas',id,{...d,tax:isTax(d),name:d.name.trim(),amount:r2(d.amount),n:Math.max(1,parseInt(d.n)||1),cardId:d.method==='cartao'?d.cardId:'',updatedAt:nowIso(),createdAt:d.createdAt||nowIso()});
+      let vals=null;
+      if(src0&&recur(src0)&&recur(d)&&src0.kind===d.kind&&src0.first===d.first){
+        // Mudou o valor: grava a partir da ocorrência do mês aberto; as anteriores ficam como estavam.
+        const k0=desKFrom(d,M.ym), nv=r2(d.amount);
+        vals={...(src0.vals||{0:+src0.amount||0})};
+        if(desVal(src0,k0)!==nv){ for(const x of Object.keys(vals)) if(+x>=k0) delete vals[x]; vals[k0]=nv; }
+      }
+      put('despesas',id,{...d,vals,tax:isTax(d),name:d.name.trim(),amount:r2(d.amount),n:Math.max(1,parseInt(d.n)||1),cardId:d.method==='cartao'?d.cardId:'',updatedAt:nowIso(),createdAt:d.createdAt||nowIso()});
       closeM(); toast('Despesa salva');
     }));
   }
