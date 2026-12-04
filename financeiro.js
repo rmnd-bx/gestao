@@ -366,7 +366,7 @@ function viewReceitas(){
         o.status!=='recebido'?okBtn('Marcar como recebido',()=>toggleRec(id,o.k)):null)
     ],()=>openM('receita',id));
   }):h('tr',{class:'empty'},h('td',{colspan:'8'},'Nenhuma entrada neste mês.')));
-  const entSec=h('section',{class:'fin-sec'},
+  const entSec=h('section',{class:'fin-sec out'},
     h('div',{class:'fin-sec-head'},h('span',{class:'dot',style:'background:var(--c-rec)'}),h('h2',null,'Entradas'),h('span',{class:'sum'},brl(t.ent))),
     h('div',{class:'tbl-wrap'},h('table',{class:'tbl'},
       h('thead',null,h('tr',null,['Projeto','Cliente','Valor total','Parcela','Valor mensal','Recebimento','Status',''].map(x=>h('th',null,x)))),entBody)));
@@ -387,7 +387,7 @@ function viewReceitas(){
   }
   groups.sort((a,b)=>a.date<b.date?-1:1);
   const saiBody=h('tbody',null,groups.length?groups.flatMap(g=>g.rows):h('tr',{class:'empty'},h('td',{colspan:'8'},'Nenhuma saída neste mês.')));
-  const saiSec=h('section',{class:'fin-sec grow'},
+  const saiSec=h('section',{class:'fin-sec out grow'},
     h('div',{class:'fin-sec-head'},h('span',{class:'dot',style:'background:var(--c-des)'}),h('h2',null,'Saídas'),h('span',{class:'sum'},brl(t.sai)),
       h('span',{class:'spacer'}),h('span',{class:'m-note'},'Itens do cartão entram só pelo total da fatura.')),
     h('div',{class:'tbl-wrap'},h('table',{class:'tbl'},
