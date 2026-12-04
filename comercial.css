@@ -6,10 +6,6 @@
 .co-big{font-size:clamp(24px,2.2vw,32px);font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
 .co-side{font-size:11.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
 #co-board{grid-template-columns:repeat(9,minmax(260px,1fr))}
-/* Barra de rolagem colada na borda direita da coluna, com folga para os cards. */
-#co-board .col{padding-right:0}
-#co-board .col-head{padding-right:16px}
-#co-board .col-body{padding-right:14px}
 .col-head .co-sum{margin-left:auto;font-size:12px;font-weight:700;color:var(--fg);font-variant-numeric:tabular-nums;white-space:nowrap}
 .co-card{gap:10px;padding:16px 18px}
 .co-top{display:flex;align-items:flex-start;gap:10px}

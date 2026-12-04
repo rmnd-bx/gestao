@@ -88,12 +88,12 @@ button{cursor:pointer}
 
 .board-wrap{flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;padding-bottom:16px}
 .board{display:grid;grid-template-columns:repeat(5,minmax(250px,1fr));gap:18px;height:100%;padding-left:28px;padding-right:max(28px,env(safe-area-inset-right,0px));min-width:min-content}
-.col{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--colbg);border:1px solid #18191c;border-radius:16px;padding:8px 8px 0}
-.col-head{display:flex;align-items:center;gap:10px;padding:10px 8px 14px}
+.col{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--colbg);border:1px solid #18191c;border-radius:16px;padding:8px 0 0 8px}
+.col-head{display:flex;align-items:center;gap:10px;padding:10px 16px 14px 8px}
 .col-head .dot{width:4px;height:20px;border-radius:3px;background:var(--colc)}
 .col-head h2{margin:0;font-size:14px;font-weight:600;letter-spacing:.01em}
 .col-head .n{font-size:11px;font-weight:600;color:var(--muted);background:var(--card-2);border-radius:5px;padding:2px 7px;font-variant-numeric:tabular-nums}
-.col-body{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:2px 2px 12px;border-radius:var(--r);transition:background .15s}
+.col-body{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:2px 14px 12px 2px;border-radius:var(--r);transition:background .15s}
 .col-body.over{background:rgba(255,255,255,.035);outline:1px dashed var(--faint);outline-offset:-1px}
 .add-in-col{border:1px dashed #2c2d32;background:transparent;color:var(--muted);border-radius:var(--r);padding:11px;font-weight:600;font-size:12px;text-align:center}
 .add-in-col:hover{color:var(--fg);border-color:var(--faint)}
