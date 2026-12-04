@@ -108,22 +108,13 @@ function dropAt(id,stage,beforeId,shown){
   });
 }
 function cardEl(id,l){
-  const ncom=(l.comments||[]).length, nu=unread(l), wa=waLink(l.whatsapp);
-  const mail=l.email&&/@/.test(l.email)?'mailto:'+l.email.trim():null;
-  const stop=e=>e.stopPropagation();
-  const act=(label,icon,href,cls,missing,blank)=>href
-    ?h('a',{class:'co-act '+cls,href,title:'Enviar '+label,target:blank?'_blank':null,rel:blank?'noopener':null,draggable:'false',onclick:stop,onkeydown:stop},h('span',{html:icon,'aria-hidden':'true',style:'display:flex'}),label)
-    :h('span',{class:'co-act off',title:missing},h('span',{html:icon,'aria-hidden':'true',style:'display:flex'}),label);
-  // O card é um "div" clicável (e não um botão) para poder ter links de ação dentro.
+  const ncom=(l.comments||[]).length, nu=unread(l);
   const c=h('div',{class:'card co-card'+(nu?' card-unread':''),role:'button',tabindex:'0',draggable:'true','data-id':id,onclick:()=>openModal(id),
       onkeydown:e=>{ if(e.target===c&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); openModal(id); } }},
     h('div',{class:'co-top'},
       h('p',{class:'card-title'},l.nome||'Sem nome'),
       h('span',{class:'co-val'},brl0(valorOf(l)))),
     l.empresa?h('p',{class:'co-emp'},l.empresa):null,
-    h('div',{class:'co-acts'},
-      act('WhatsApp',WA,wa,'wa','Sem WhatsApp cadastrado',true),
-      act('E-mail',MAIL,mail,'mail','Sem e-mail cadastrado',false)),
     h('div',{class:'card-foot'},
       h('span',{class:'co-origem'},l.whatsapp?fmtPhone(l.whatsapp):(l.origem||'—')),
       ncom?h('span',{class:'c-count'+(nu?' new':''),title:ncom+' comentário(s)'+(nu?' · comentário novo':'')},h('span',{html:ICON.chat,'aria-hidden':'true',style:'display:flex'}),ncom):null));
@@ -216,7 +207,17 @@ function renderModal(fresh){
     h('div',null,h('span',{class:'sec-label'},'Origem'),h('span',null,origem)),
     h('div',null,h('span',{class:'sec-label'},'Valor estimado'),valEl),
     !isNew&&l.createdAt?h('div',null,h('span',{class:'sec-label'},'Entrou em'),h('span',null,fmtDate(l.createdAt.slice(0,10)))):null);
-  const body=h('div',{class:'m-body'},fields,auto);
+  const mailOf=e=>{ e=String(e||'').trim(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)?'mailto:'+e:null; };
+  const act=(label,icon,cls,get,missing)=>{
+    const b=h('button',{type:'button',class:'co-act '+cls,onclick:()=>{ const u=get(); if(!u){ toast(missing); return; } if(cls==='wa') window.open(u,'_blank','noopener'); else location.href=u; }},
+      h('span',{html:icon,'aria-hidden':'true',style:'display:flex'}),label);
+    return b;
+  };
+  const acts=h('div',{class:'co-acts'},
+    act('Enviar WhatsApp',WA,'wa',()=>waLink(g('co-wa').value),'Cadastre o WhatsApp do lead'),
+    act('Enviar e-mail',MAIL,'mail',()=>mailOf(g('co-email').value),'Cadastre um e-mail válido'));
+  const syncActs=()=>{ acts.children[0].classList.toggle('off',!waLink(g('co-wa').value)); acts.children[1].classList.toggle('off',!mailOf(g('co-email').value)); };
+  const body=h('div',{class:'m-body'},acts,fields,auto);
 
   if(!isNew){
     const comments=l.comments||[];
@@ -252,6 +253,7 @@ function renderModal(fresh){
     body,foot);
   const ov=h('div',{class:'overlay',onclick:e=>{ if(e.target===ov) closeModal(); }},modal);
   mroot().replaceChildren(ov);
+  syncActs(); g('co-wa').addEventListener('input',syncActs); g('co-email').addEventListener('input',syncActs);
   g('co-desafio').onchange=e=>{ g('co-valor').textContent=brl0((desafioOf(e.target.value)||{}).valor); };
   const f=g(fresh&&isNew?'co-nome':focusId); if(f) f.focus({preventScroll:true});
 }

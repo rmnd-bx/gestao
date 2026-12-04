@@ -16,9 +16,9 @@
 .co-top .card-title{flex:1;min-width:0}
 .co-val{flex:none;font-size:12px;font-weight:700;color:var(--ok);font-variant-numeric:tabular-nums}
 .co-emp{margin:-4px 0 0;font-size:12px;color:var(--muted);font-weight:600;overflow-wrap:anywhere}
-.co-acts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.co-act{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--card-2);border-radius:7px;padding:7px 8px;font-size:11px;font-weight:700;color:var(--fg);text-decoration:none;white-space:nowrap;min-width:0;overflow:hidden;cursor:pointer;transition:border-color .15s,color .15s}
-.co-act svg{width:13px;height:13px}
+.co-acts{display:flex;flex-wrap:wrap;gap:8px}
+.co-act{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--card-2);border-radius:8px;padding:9px 14px;font-size:12.5px;font-weight:700;color:var(--fg);text-decoration:none;white-space:nowrap;min-width:0;overflow:hidden;cursor:pointer;transition:border-color .15s,color .15s}
+.co-act svg{width:15px;height:15px}
 .co-act.wa:hover{border-color:#25d366;color:#25d366}
 .co-act.mail:hover{border-color:#7cc0f5;color:#7cc0f5}
 .co-act.off{opacity:.35;cursor:inherit}
