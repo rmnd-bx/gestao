@@ -28,7 +28,7 @@ const masked=()=>hideNums&&!inModal;
 const MASK='•••••';
 const brlRaw=v=>r2(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const brl=v=>masked()?'R$ '+MASK:brlRaw(v);
-const brl0=v=>masked()?'R$ '+MASK:Math.round(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
+const brl0=brl;   // valores sempre completos, com centavos
 const pct=v=>!isFinite(v)?'—':masked()?'••%':(v*100).toFixed(1).replace('.',',')+'%';
 const num=(v,d)=>masked()?'•,••':v.toFixed(d).replace('.',',');
 const short=v=>{ if(masked()) return '•••'; const a=Math.abs(v); return (v<0?'-':'')+(a>=1e6?(a/1e6).toFixed(1).replace('.',',')+'mi':a>=1e3?Math.round(a/1e3)+'k':Math.round(a)); };
