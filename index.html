@@ -923,7 +923,7 @@ const AUTOS=[
     {t:'Organização diária',when:'Todo dia à 0h.',what:'Tarefas no Backlog ou em Esta semana com prazo hoje ou atrasado vão para Hoje. Prazo até domingo sai do Backlog e vai para Esta semana. Aguardando e Concluído não mudam.'},
     {t:'Prazo sempre em dia útil',when:'Em toda tarefa criada automaticamente.',what:'Se o prazo cair no sábado ou no domingo, vai para a sexta-feira anterior. Feriados não são considerados.'}]},
   {mod:'Editorial',cls:'src-ed',items:[
-    {t:'Tarefa do conteúdo',when:'Ao clicar em "Criar tarefa" no conteúdo.',what:'Cria "Editorial · título" no TO-DO com prazo 3 dias antes da data de postagem, para o responsável do conteúdo.'},
+    {t:'Tarefa do conteúdo',when:'Ao clicar em "Criar tarefa" no conteúdo.',what:'Cria a tarefa com o título do conteúdo (a tag Editorial mostra a origem) no TO-DO com prazo 3 dias antes da data de postagem, para o responsável do conteúdo.'},
     {t:'Prazo acompanha a postagem',when:'Quando a data de postagem muda.',what:'O prazo da tarefa é recalculado (3 dias antes da nova data), se ela ainda não foi concluída.'}]},
   {mod:'Financeiro',cls:'src-fin',items:[
     {t:'Nota fiscal',when:'3 dias antes do recebimento de uma parcela ainda não recebida.',what:'Cria "Solicitar e enviar NF · cliente" com o e-mail de pedido pronto. Prazo: dia do recebimento. Responsável: Danilo.'},
@@ -994,6 +994,11 @@ function edRemove(id){
   delete posts[id]; renderEd();
   if(!db){ try{ localStorage.setItem(EKEY,JSON.stringify(posts)); }catch(e){} return; }
   writing=writing.then(()=>db.collection('editorial').doc(id).delete()).catch(()=>toast('Não foi possível excluir.'));
+}
+// Tarefas antigas do Editorial: tira o prefixo "Editorial · " do título (a tag já mostra a origem).
+function fixEdTitles(){
+  for(const [id,t] of Object.entries(tasks))
+    if(t.editorialId&&/^Editorial · /.test(t.title||'')) persist(id,{...t,title:t.title.replace(/^Editorial · /,'')});
 }
 // Se a data de postagem mudou, a tarefa ligada no TO-DO acompanha (3 dias antes).
 function syncTask(p){
@@ -1179,7 +1184,7 @@ function doTask(){
   const lines=VARS.map(x=>(p.checklist&&p.checklist[x.k]?'✓ ':'○ ')+x.l);
   const desc='Conteúdo do Editorial com postagem em '+fmtDate(p.date)+'.'+(p.description&&p.description.trim()?'\n\n'+p.description.trim():'')+'\n\nVariações:\n'+lines.join('\n')+(p.folder?'\n\nPasta: '+p.folder:'');
   const tid=newId();
-  persist(tid,withLog({title:'Editorial · '+p.title,due,owner:taskOwner(p.owner),status,description:desc,blockReason:'',editorialId:id,createdAt:new Date().toISOString()},'Criada pelo Editorial'));
+  persist(tid,withLog({title:p.title,due,owner:taskOwner(p.owner),status,description:desc,blockReason:'',editorialId:id,createdAt:new Date().toISOString()},'Criada pelo Editorial'));
   edPersist(id,{...posts[id],todoTaskId:tid});
   edRenderModal(true);
   toast('Tarefa criada no TO-DO para '+fmtDate(due));
@@ -1321,7 +1326,7 @@ render();
   let store=null;
   try{ store=window.claude&&window.claude.use?await window.claude.use('db'):null; }catch(e){ store=null; }
   if(!store){
-    loadLocal(); setNote('Salvando só neste navegador'); render(); runAuto(); scheduleMidnight(); setTasksReady();
+    loadLocal(); setNote('Salvando só neste navegador'); render(); runAuto(); fixEdTitles(); scheduleMidnight(); setTasksReady();
     try{ posts=JSON.parse(localStorage.getItem(EKEY)||'{}')||{}; }catch(e){ posts={}; }
     document.getElementById('ed-note').textContent='Salvando só neste navegador'; renderEd();
     setDb(null);
@@ -1336,7 +1341,7 @@ render();
     tasks=next;
     if(!snap.metadata.fromCache){ clearTimeout(timer); setNote(''); }
     render(); renderEd();
-    if(!snap.metadata.fromCache&&!autoStarted){ autoStarted=true; runAuto(); scheduleMidnight(); setTasksReady(); }
+    if(!snap.metadata.fromCache&&!autoStarted){ autoStarted=true; runAuto(); fixEdTitles(); scheduleMidnight(); setTasksReady(); }
   },err=>{
     clearTimeout(timer);
     setNote(err&&err.code==='revoked'?'Acesso encerrado':'Não foi possível carregar as tarefas');
