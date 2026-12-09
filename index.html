@@ -116,6 +116,18 @@ button{cursor:pointer}
 .badge.src{font-weight:700;letter-spacing:.02em}
 .badge.src-ed{color:#c4a1ff;background:rgba(155,110,240,.16)}
 .badge.src-fin{color:var(--ok);background:rgba(47,179,122,.14)}
+.badge.src-todo{color:var(--fg);background:var(--card-2)}
+.btn-autos{width:38px;height:38px}
+.btn-autos svg{width:16px;height:16px}
+.btn-autos:hover{color:var(--fg);border-color:var(--faint)}
+.autos-modal{max-width:620px;max-height:calc(100vh - 48px);overflow:auto}
+.autos-title{margin:0;font-size:18px;font-weight:800;letter-spacing:-.02em;flex:1}
+.autos-group{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.autos-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;width:100%}
+.autos-list li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.autos-list strong{font-size:13.5px}
+.autos-list p{margin:0;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.autos-list .k{color:var(--fg);font-weight:600}
 .badge.src-co{color:#7cc0f5;background:rgba(47,143,220,.16)}
 .fmt-bar{display:flex;gap:4px;margin-bottom:6px}
 .fmt-bar button{width:28px;height:26px;border:1px solid var(--line);border-radius:6px;background:var(--card-2);color:var(--muted);font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
@@ -488,6 +500,9 @@ button.ed-row:hover{background:var(--card)}
       </div>
       <span class="spacer"></span>
       <span class="status-note" id="status-note">Carregando tarefas…</span>
+      <button type="button" class="icon-btn btn-autos" id="btn-autos" aria-label="Automações programadas" title="Automações programadas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>
+      </button>
       <button type="button" class="btn btn-primary" id="btn-new">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         Nova tarefa
@@ -901,6 +916,42 @@ function scheduleMidnight(){
 }
 
 /* ---------- wiring ---------- */
+/* ---------- janela "Automações programadas" ---------- */
+// Lista fixa: ao mudar uma regra em qualquer módulo, atualize o texto aqui.
+const AUTOS=[
+  {mod:'TO-DO',cls:'src-todo',items:[
+    {t:'Organização diária',when:'Todo dia à 0h.',what:'Tarefas no Backlog ou em Esta semana com prazo hoje ou atrasado vão para Hoje. Prazo até domingo sai do Backlog e vai para Esta semana. Aguardando e Concluído não mudam.'},
+    {t:'Prazo sempre em dia útil',when:'Em toda tarefa criada automaticamente.',what:'Se o prazo cair no sábado ou no domingo, vai para a sexta-feira anterior. Feriados não são considerados.'}]},
+  {mod:'Editorial',cls:'src-ed',items:[
+    {t:'Tarefa do conteúdo',when:'Ao clicar em "Criar tarefa" no conteúdo.',what:'Cria "Editorial · título" no TO-DO com prazo 3 dias antes da data de postagem, para o responsável do conteúdo.'},
+    {t:'Prazo acompanha a postagem',when:'Quando a data de postagem muda.',what:'O prazo da tarefa é recalculado (3 dias antes da nova data), se ela ainda não foi concluída.'}]},
+  {mod:'Financeiro',cls:'src-fin',items:[
+    {t:'Nota fiscal',when:'3 dias antes do recebimento de uma parcela ainda não recebida.',what:'Cria "Solicitar e enviar NF · cliente" com o e-mail de pedido pronto. Prazo: dia do recebimento. Responsável: Danilo.'},
+    {t:'Contas a pagar',when:'3 dias antes do vencimento de uma despesa não paga (itens do cartão ficam de fora).',what:'Cria "Pagamento da conta · nome". Prazo: dia do vencimento. Responsável: Danilo.'},
+    {t:'Fatura do cartão',when:'3 dias antes do vencimento de uma fatura não paga.',what:'Cria "Pagamento da conta · Fatura do cartão" com o total. Prazo: dia do vencimento.'},
+    {t:'Baixa pelo TO-DO',when:'Ao clicar em "Pago" numa tarefa de pagamento.',what:'Conclui a tarefa e marca a conta ou a fatura como paga no Financeiro.'}]},
+  {mod:'Comercial',cls:'src-co',items:[
+    {t:'Abordagem comercial',when:'Lead entra em Qualificados.',what:'Cria "Abordagem comercial · lead" com prazo de 1 dia útil, para quem moveu o lead.'},
+    {t:'Abordados → Follow-up',when:'Lead fica 1 semana em Abordados (verificado a cada hora).',what:'Move o lead sozinho para Follow-up.'},
+    {t:'Tarefa de follow-up',when:'Lead entra em Follow-up.',what:'Cria "Follow-up · lead". Prazo: o dia marcado em "Fazer follow-up no dia"; sem data, 1 dia útil. Se a data mudar, o prazo da tarefa acompanha.'}]}
+];
+function openAutos(){
+  const root=document.getElementById('modal-root');
+  const close=()=>root.replaceChildren();
+  const modal=h('div',{class:'modal autos-modal',role:'dialog','aria-modal':'true','aria-labelledby':'autos-title'},
+    h('div',{class:'m-head'},h('h2',{class:'autos-title',id:'autos-title'},'Automações programadas'),
+      h('button',{type:'button',class:'icon-btn','aria-label':'Fechar',html:ICON.x,onclick:close})),
+    h('div',{class:'m-body'},AUTOS.map(g=>h('section',{class:'autos-group'},
+      h('span',{class:'badge src '+g.cls},g.mod),
+      h('ul',{class:'autos-list'},g.items.map(x=>h('li',null,
+        h('strong',null,x.t),
+        h('p',null,h('span',{class:'k'},'Quando: '),x.when),
+        h('p',null,h('span',{class:'k'},'O que faz: '),x.what))))))));
+  const ov=h('div',{class:'overlay',onclick:e=>{ if(e.target===ov) close(); }},modal);
+  root.replaceChildren(ov);
+  modal.querySelector('.icon-btn').focus();
+}
+document.getElementById('btn-autos').addEventListener('click',openAutos);
 document.getElementById('btn-new').addEventListener('click',()=>openModal('new','backlog'));
 document.querySelectorAll('#todo-filter button').forEach(b=>b.addEventListener('click',()=>{
   filter=b.dataset.f;
