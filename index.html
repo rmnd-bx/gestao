@@ -113,6 +113,16 @@ button{cursor:pointer}
 .as-who{font-size:12.5px}
 .card-title{font-weight:700;font-size:13.5px;line-height:1.4;margin:0;overflow-wrap:anywhere}
 .badges{display:flex;flex-wrap:wrap;gap:6px}
+.badge.src{font-weight:700;letter-spacing:.02em}
+.badge.src-ed{color:#c4a1ff;background:rgba(155,110,240,.16)}
+.badge.src-fin{color:var(--ok);background:rgba(47,179,122,.14)}
+.badge.src-co{color:#7cc0f5;background:rgba(47,143,220,.16)}
+.fmt-bar{display:flex;gap:4px;margin-bottom:6px}
+.fmt-bar button{width:28px;height:26px;border:1px solid var(--line);border-radius:6px;background:var(--card-2);color:var(--muted);font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.fmt-bar button:hover{color:var(--fg);border-color:var(--faint)}
+.fmt-bar .fb{font-weight:800}.fmt-bar .fi{font-style:italic;font-family:Georgia,serif}.fmt-bar .fu{text-decoration:underline}
+.c-main p a,.banner p a,.desc-text a{color:#7cc0f5;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.c-main p a:hover,.banner p a:hover,.desc-text a:hover{color:var(--fg)}
 .badge{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:600;padding:4px 8px;border-radius:6px;background:var(--card-2);color:var(--muted)}
 .badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .badge.pendente{color:var(--warn)}
@@ -639,6 +649,46 @@ function dropAt(id,col,beforeId,shown){
     else if(x.order!==o||x.orderCol!==col.id) persist(k,{...x,order:o,orderCol:col.id});
   });
 }
+/* ---------- texto dos comentários: **negrito**, *itálico*, __sublinhado__ e links clicáveis ---------- */
+function richText(s){
+  s=String(s||'');
+  const esc=x=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const fmt=x=>esc(x)
+    .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g,'<strong>$1</strong>')
+    .replace(/__(?=\S)([\s\S]*?\S)__/g,'<u>$1</u>')
+    .replace(/(^|[^*\w])\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?![*\w])/g,'$1<em>$2</em>');
+  const re=/\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
+  let out='', last=0, m;
+  while((m=re.exec(s))){
+    let url=m[0]; const tail=(url.match(/[.,;:!?)\]'"]+$/)||[''])[0];
+    if(tail) url=url.slice(0,-tail.length);
+    out+=fmt(s.slice(last,m.index));
+    const href=/^www\./i.test(url)?'https://'+url:url;
+    out+='<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+esc(url)+'</a>';
+    last=m.index+url.length;
+  }
+  return out+fmt(s.slice(last));
+}
+// Barra B / I / U acima do campo de comentário (também Ctrl+B, Ctrl+I, Ctrl+U).
+function fmtTools(ta){
+  const wrap=mk=>{
+    const a=ta.selectionStart, b=ta.selectionEnd, v=ta.value, n=mk.length;
+    if(a>=n&&v.slice(a-n,a)===mk&&v.slice(b,b+n)===mk){ ta.value=v.slice(0,a-n)+v.slice(a,b)+v.slice(b+n); ta.setSelectionRange(a-n,b-n); }
+    else { ta.value=v.slice(0,a)+mk+v.slice(a,b)+mk+v.slice(b); ta.setSelectionRange(a+n,b+n); }
+    ta.focus(); ta.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  const MK={b:'**',i:'*',u:'__'};
+  ta.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey){ const mk=MK[e.key.toLowerCase()]; if(mk){ e.preventDefault(); wrap(mk); } } });
+  const btn=(cls,label,mk,tip)=>h('button',{type:'button',class:cls,title:tip,'aria-label':tip,onmousedown:e=>e.preventDefault(),onclick:()=>wrap(mk)},label);
+  return h('div',{class:'fmt-bar'},btn('fb','B','**','Negrito (Ctrl+B)'),btn('fi','I','*','Itálico (Ctrl+I)'),btn('fu','U','__','Sublinhado (Ctrl+U)'));
+}
+// Tag de origem no card do TO-DO (tarefas criadas por outros módulos).
+function sourceOf(id,t){
+  if(t.editorialId||/^Editorial · /.test(t.title||'')) return {cls:'src-ed',name:'Editorial'};
+  if(/^auto_/.test(id)||t.finPay) return {cls:'src-fin',name:'Financeiro'};
+  if(/^co_/.test(id)) return {cls:'src-co',name:'Comercial'};
+  return null;
+}
 function badgesFor(t){
   const b=[];
   if(t.status==='aguardando') b.push(h('span',{class:'badge travado'},'Travada'));
@@ -646,7 +696,8 @@ function badgesFor(t){
 }
 function cardEl(id,t){
   const late=t.due&&t.status!=='concluido'&&t.due<todayStr();
-  const bs=badgesFor(t);
+  const bs=badgesFor(t), src=sourceOf(id,t);
+  if(src) bs.unshift(h('span',{class:'badge src '+src.cls},src.name));
   const ncom=Array.isArray(t.comments)?t.comments.length:0;
   const nu=unread(t);
   const c=h('button',{type:'button',class:'card'+(late?' card-late':'')+(nu?' card-unread':''),draggable:'true','data-id':id,onclick:()=>openModal(id)},
@@ -695,12 +746,12 @@ function renderModal(fresh){
     : h('div',{class:'field'},
         h('div',{class:'desc-head'},h('span',{class:'sec-label'},'Descrição'),
           h('button',{type:'button',class:'btn-mini',onclick:()=>{editingDesc=true;renderModal();const d=document.getElementById('f-desc');if(d){d.focus();d.setSelectionRange(d.value.length,d.value.length);}}},'Editar')),
-        h('p',{class:'desc-text'+(vals.description?'':' empty')},vals.description||'Sem descrição.'));
+        h('p',{class:'desc-text'+(vals.description?'':' empty'),html:vals.description?richText(vals.description):'Sem descrição.'}));
 
   const body=h('div',{class:'m-body'},fields,desc);
 
   if(!isNew){
-    if(t.status==='aguardando'&&t.blockReason) body.append(h('div',{class:'banner travado'},h('strong',null,'Travada · o que precisa para seguir'),h('p',null,t.blockReason)));
+    if(t.status==='aguardando'&&t.blockReason) body.append(h('div',{class:'banner travado'},h('strong',null,'Travada · o que precisa para seguir'),h('p',{html:richText(t.blockReason)})));
 
     const B=(label,cls,fn)=>h('button',{type:'button',class:'btn '+(cls||''),onclick:fn},label);
     const comments=Array.isArray(t.comments)?t.comments:[];
@@ -710,7 +761,7 @@ function renderModal(fresh){
           avatar(c.author),
           h('div',{class:'c-main'},
             h('div',{class:'c-meta'},h('strong',null,validOwner(c.author)),h('time',null,fmtStamp(c.at)),KIND[c.kind]?h('span',{class:'c-kind '+c.kind},KIND[c.kind]):null),
-            h('p',null,c.text||'')))))
+            h('p',{html:richText(c.text)})))))
       : h('p',{class:'c-empty'},'Nenhum comentário ainda.');
     const who=me(), author=who||subSel||lastAuthor()||ownersOf(vals.owner)[0];
     const composer=h('div',{class:'subpanel composer'},
@@ -722,6 +773,7 @@ function renderModal(fresh){
           :[h('label',{class:'as-label',for:'f-author'},'Comentando como'),sel('f-author',PEOPLE.map(p=>({v:p,l:p})),author)],
         h('span',{class:'spacer'}),
         h('button',{type:'button',class:'btn-mini',onclick:doSend},'Enviar')));
+    { const ta=composer.querySelector('textarea'); ta.before(fmtTools(ta)); }
     body.append(h('div',{class:'field'},h('span',{class:'sec-label'},'Comentários ('+comments.length+')'),list,composer));
 
     if(t.history&&t.history.length){
@@ -1182,7 +1234,7 @@ let setDb; const whenDb=new Promise(r=>{ setDb=r; });
 let setTasksReady; const tasksReady=new Promise(r=>{ setTasksReady=r; });
 window.APP={h,ymd,todayStr,fmtDate,fmtStamp,toast,avatar,ICON,newId,PEOPLE,whenDb,me,onLeave:[],onRoute:[],route:null,go:v=>go(v),
   tasksReady,getTasks:()=>tasks,weekEndStr,
-  bizBefore,
+  bizBefore,richText,fmtTools,
   // Tarefas automáticas (Financeiro, Comercial): prazo sempre em dia útil.
   addTask:(id,data,log)=>persist(id,withLog({blockReason:'',createdAt:new Date().toISOString(),...data,due:bizBefore(data.due)},log))};
 // Rota "#modulo" ou "#modulo/sub" (ex.: #projetos/abc123 abre a página de um projeto).

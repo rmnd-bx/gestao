@@ -291,7 +291,7 @@ function renderModal(fresh){
     const comments=l.comments||[];
     const list=comments.length
       ? h('ul',{class:'comments'},comments.map(c=>h('li',{class:'comment'},avatar(c.author),
-          h('div',{class:'c-main'},h('div',{class:'c-meta'},h('strong',null,c.author||'—'),h('time',null,fmtStamp(c.at))),h('p',null,c.text||'')))))
+          h('div',{class:'c-main'},h('div',{class:'c-meta'},h('strong',null,c.author||'—'),h('time',null,fmtStamp(c.at))),h('p',{html:A.richText(c.text)})))))
       : h('p',{class:'c-empty'},'Nenhum comentário ainda.');
     const composer=h('div',{class:'subpanel composer'},
       h('div',{class:'field'},h('label',{for:'co-sub'},'Novo comentário'),
@@ -302,6 +302,7 @@ function renderModal(fresh){
           :[h('label',{class:'as-label',for:'co-author'},'Comentando como'),sel('co-author',PEOPLE.map(p=>({v:p,l:p})),PEOPLE[0])],
         h('span',{class:'spacer'}),
         h('button',{type:'button',class:'btn-mini',onclick:doSend},'Enviar')));
+    { const ta=composer.querySelector('textarea'); ta.before(A.fmtTools(ta)); }
     body.append(h('div',{class:'field'},h('span',{class:'sec-label'},'Comentários ('+comments.length+')'),list,composer));
     if(l.history&&l.history.length){
       const det=h('details',{class:'hist-box',open:histOpen?'':null},h('summary',{class:'sec-label'},'Histórico'),
