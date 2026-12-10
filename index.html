@@ -208,6 +208,18 @@ textarea.input{resize:vertical;min-height:96px;line-height:1.55}
 .c-kind.aguardando{color:var(--c-aguardando)}
 .c-main p{margin:0;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
 .c-empty{margin:0;font-size:12px;color:var(--faint)}
+.c-edited{font-size:11px;color:var(--faint);font-style:italic}
+.c-edit{margin-left:auto;border:0;background:transparent;color:var(--faint);font-size:11.5px;font-weight:600;padding:2px 4px;border-radius:5px;opacity:0;transition:opacity .15s}
+.comment:hover .c-edit,.c-edit:focus-visible{opacity:1}
+.c-edit:hover{color:var(--fg)}
+@media (hover:none){.c-edit{opacity:1}}
+.c-edit-box{display:flex;flex-direction:column;gap:6px}
+.c-edit-ta{min-height:70px}
+.c-edit-row{display:flex;align-items:center;gap:6px}
+.c-edit-row .spacer{flex:1}
+.c-edit-hint{font-size:11px;color:var(--faint)}
+.btn-mini.primary{background:var(--white);color:#000;border-color:var(--white)}
+textarea.has-draft{border-color:var(--warn)}
 .composer{margin-top:22px}
 .desc-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .btn-mini{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:6px;padding:5px 12px;font-size:12px;font-weight:600}
@@ -712,6 +724,44 @@ function fmtTools(ta){
   const btn=(cls,label,mk,tip)=>h('button',{type:'button',class:cls,title:tip,'aria-label':tip,onmousedown:e=>e.preventDefault(),onclick:()=>wrap(mk)},label);
   return h('div',{class:'fmt-bar'},btn('fb','B','**','Negrito (Ctrl+B)'),btn('fi','I','*','Itálico (Ctrl+I)'),btn('fu','U','__','Sublinhado (Ctrl+U)'));
 }
+// Rascunhos de texto (comentários): guardados neste navegador por 7 dias para não perder o que foi digitado.
+const DRAFT_KEY='remind-drafts', DRAFT_TTL=7*864e5;
+function draftsAll(){ try{ const all=JSON.parse(localStorage.getItem(DRAFT_KEY)||'{}')||{}; const now=Date.now(); for(const k in all) if(!(all[k]&&now-all[k].at<DRAFT_TTL)) delete all[k]; return all; }catch(e){ return {}; } }
+function draftGet(k){ const d=draftsAll()[k]; return d?d.t:''; }
+function draftSet(k,t){ try{ const all=draftsAll(); if(t&&t.trim()) all[k]={t,at:Date.now()}; else delete all[k]; localStorage.setItem(DRAFT_KEY,JSON.stringify(all)); }catch(e){} }
+function draftClear(k){ draftSet(k,''); }
+// Liga a caixa ao rascunho: se estiver vazia, recupera; a cada tecla, guarda.
+function draftBind(ta,k){
+  if(!ta.value){ const d=draftGet(k); if(d){ ta.value=d; ta.classList.add('has-draft'); ta.title='Rascunho recuperado (não enviado)'; } }
+  ta.addEventListener('input',()=>{ draftSet(k,ta.value); ta.classList.remove('has-draft'); ta.removeAttribute('title'); });
+  return ta;
+}
+// Comentário com texto formatado; o autor pode editar (o.canEdit). Estado de edição fica no módulo (o.editKey).
+const commentKey=c=>(c.at||'')+'|'+(c.author||'');
+function commentEl(c,o){
+  const key=commentKey(c), editing=o.editKey===key;
+  const meta=h('div',{class:'c-meta'},h('strong',null,o.name?o.name(c.author):(c.author||'—')),h('time',null,fmtStamp(c.at)),
+    c.editedAt?h('span',{class:'c-edited',title:'Editado em '+fmtStamp(c.editedAt)},'editado'):null,
+    o.extra||null,
+    !editing&&o.canEdit(c)?h('button',{type:'button',class:'c-edit',onclick:()=>o.onEdit(key)},'Editar'):null);
+  let body;
+  if(editing){
+    const dk='edit:'+o.scope+':'+key;
+    const save=()=>{ const v=ta.value.trim(); if(!v){ toast('O comentário não pode ficar vazio'); ta.focus(); return; } draftClear(dk); o.onSave(key,v); };
+    const cancel=()=>{ draftClear(dk); o.onEdit(null); };
+    const ta=h('textarea',{class:'input c-edit-ta','aria-label':'Editar comentário',
+      onkeydown:e=>{ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); save(); } else if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); cancel(); } }},draftGet(dk)||c.text||'');
+    ta.addEventListener('input',()=>draftSet(dk,ta.value));
+    body=h('div',{class:'c-edit-box'},fmtTools(ta),ta,
+      h('div',{class:'c-edit-row'},h('span',{class:'c-edit-hint'},'Enter salva · Esc cancela'),h('span',{class:'spacer'}),
+        h('button',{type:'button',class:'btn-mini',onclick:cancel},'Cancelar'),
+        h('button',{type:'button',class:'btn-mini primary',onclick:save},'Salvar')));
+    requestAnimationFrame(()=>{ if(document.activeElement===document.body||!document.activeElement){ ta.focus(); ta.setSelectionRange(ta.value.length,ta.value.length); } });
+  } else body=h('p',{html:richText(c.text)});
+  return h('li',{class:'comment'+(editing?' editing':'')},avatar(c.author),h('div',{class:'c-main'},meta,body));
+}
+// Troca o texto de um comentário (pela chave) e marca quando foi editado.
+function editComments(list,key,text){ return (Array.isArray(list)?list:[]).map(c=>commentKey(c)===key?{...c,text,editedAt:new Date().toISOString()}:c); }
 // Tag de origem no card do TO-DO (tarefas criadas por outros módulos).
 function sourceOf(id,t){
   if(t.editorialId||/^Editorial · /.test(t.title||'')) return {cls:'src-ed',name:'Editorial'};
@@ -743,8 +793,8 @@ function cardEl(id,t){
 }
 
 /* ---------- modal ---------- */
-let editingDesc=false, histOpen=false;
-function openModal(id,status){ const seen=id&&id!=='new'&&markSeen(id); openId=id; newStatus=status||'backlog'; panel=null; editingDesc=false; histOpen=false; renderModal(true); if(seen) render(); }
+let editingDesc=false, histOpen=false, cEdit=null;
+function openModal(id,status){ const seen=id&&id!=='new'&&markSeen(id); openId=id; newStatus=status||'backlog'; panel=null; editingDesc=false; histOpen=false; cEdit=null; renderModal(true); if(seen) render(); }
 function closeModal(){ openId=null; panel=null; document.getElementById('modal-root').replaceChildren(); }
 function formValues(){
   const g=k=>document.getElementById(k);
@@ -787,11 +837,11 @@ function renderModal(fresh){
     const comments=Array.isArray(t.comments)?t.comments:[];
     const KIND={concluido:'Concluiu',aguardando:'Aguardando'};
     const list=comments.length
-      ? h('ul',{class:'comments'},comments.map(c=>h('li',{class:'comment'},
-          avatar(c.author),
-          h('div',{class:'c-main'},
-            h('div',{class:'c-meta'},h('strong',null,validOwner(c.author)),h('time',null,fmtStamp(c.at)),KIND[c.kind]?h('span',{class:'c-kind '+c.kind},KIND[c.kind]):null),
-            h('p',{html:richText(c.text)})))))
+      ? h('ul',{class:'comments'},comments.map(c=>commentEl(c,{scope:'todo:'+openId,editKey:cEdit,name:validOwner,
+          extra:KIND[c.kind]?h('span',{class:'c-kind '+c.kind},KIND[c.kind]):null,
+          canEdit:x=>!me()||x.author===me(),
+          onEdit:k=>{ cEdit=k; renderModal(); },
+          onSave:(k,text)=>{ const t0=tasks[openId]; if(!t0) return; cEdit=null; persist(openId,withLog({...t0,comments:editComments(t0.comments,k,text)},(me()||'Alguém')+' editou um comentário')); renderModal(); toast('Comentário editado'); }})))
       : h('p',{class:'c-empty'},'Nenhum comentário ainda.');
     const who=me(), author=who||subSel||lastAuthor()||ownersOf(vals.owner)[0];
     const composer=h('div',{class:'subpanel composer'},
@@ -803,7 +853,7 @@ function renderModal(fresh){
           :[h('label',{class:'as-label',for:'f-author'},'Comentando como'),sel('f-author',PEOPLE.map(p=>({v:p,l:p})),author)],
         h('span',{class:'spacer'}),
         h('button',{type:'button',class:'btn-mini',onclick:doSend},'Enviar')));
-    { const ta=composer.querySelector('textarea'); ta.before(fmtTools(ta)); }
+    { const ta=composer.querySelector('textarea'); ta.before(fmtTools(ta)); draftBind(ta,'todo:'+openId); }
     body.append(h('div',{class:'field'},h('span',{class:'sec-label'},'Comentários ('+comments.length+')'),list,composer));
 
     if(t.history&&t.history.length){
@@ -886,7 +936,7 @@ function readComment(){
   const text=el.value.trim(); if(!text) return null;
   const author=document.getElementById('f-author').value;
   try{ localStorage.setItem('remind-kanban-author',author); }catch(e){}
-  el.value='';
+  el.value=''; draftClear('todo:'+openId);
   return {text,author};
 }
 function withComment(t,c,kind){
@@ -1305,7 +1355,7 @@ let setDb; const whenDb=new Promise(r=>{ setDb=r; });
 let setTasksReady; const tasksReady=new Promise(r=>{ setTasksReady=r; });
 window.APP={h,ymd,todayStr,fmtDate,fmtStamp,toast,avatar,ICON,newId,PEOPLE,whenDb,me,onLeave:[],onRoute:[],route:null,go:v=>go(v),
   tasksReady,getTasks:()=>tasks,weekEndStr,
-  bizBefore,richText,fmtTools,
+  bizBefore,richText,fmtTools,draftBind,draftClear,commentEl,editComments,
   // Tarefas automáticas (Financeiro, Comercial): prazo sempre em dia útil.
   addTask:(id,data,log)=>persist(id,withLog({blockReason:'',createdAt:new Date().toISOString(),...data,due:bizBefore(data.due)},log))};
 // Rota "#modulo" ou "#modulo/sub" (ex.: #projetos/abc123 abre a página de um projeto).

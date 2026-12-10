@@ -10,6 +10,7 @@ const STAGES=[
   {id:'followup',name:'Follow-up',color:'#a245f0'},
   {id:'reuniao',name:'Reunião agendada',color:'#e3a12a'},
   {id:'noshow',name:'No-show',color:'#e8743b'},
+  {id:'producao',name:'Produção de proposta',color:'#7a6cf0'},
   {id:'proposta',name:'Proposta enviada',color:'#d65db1'},
   {id:'ganho',name:'Ganho',color:'#2fb37a'},
   {id:'perdido',name:'Perdido',color:'#ff4f5e'}
@@ -34,7 +35,7 @@ const valorOf=l=>{ const d=desafioOf(l.desafio); return d?(+d.valor||0):0; };
 
 const LKEY='remind-comercial';
 let leads={}, cdb=null, loaded=false;
-let openId=null, newStage='lead', histOpen=false, confirmDel=false, cfgOpen=false;
+let openId=null, newStage='lead', histOpen=false, confirmDel=false, cfgOpen=false, cEdit=null;
 let writing=Promise.resolve();
 
 /* ---------- utilidades ---------- */
@@ -240,7 +241,7 @@ function render(){
 
 /* ---------- modal do lead ---------- */
 const mroot=()=>{ let r=document.getElementById('co-modal-root'); if(!r){ r=h('div',{id:'co-modal-root'}); document.body.append(r); } return r; };
-function openModal(id,stage){ const seen=id!=='new'&&markSeen(id); openId=id; newStage=stage||'lead'; histOpen=false; confirmDel=false; renderModal(true); if(seen) render(); }
+function openModal(id,stage){ const seen=id!=='new'&&markSeen(id); openId=id; newStage=stage||'lead'; histOpen=false; confirmDel=false; cEdit=null; renderModal(true); if(seen) render(); }
 function closeModal(){ openId=null; confirmDel=false; mroot().replaceChildren(); if(/^#comercial\//.test(location.hash)) history.replaceState(null,'','#comercial'); }
 const g=k=>document.getElementById(k);
 function formValues(){
@@ -290,8 +291,10 @@ function renderModal(fresh){
   if(!isNew){
     const comments=l.comments||[];
     const list=comments.length
-      ? h('ul',{class:'comments'},comments.map(c=>h('li',{class:'comment'},avatar(c.author),
-          h('div',{class:'c-main'},h('div',{class:'c-meta'},h('strong',null,c.author||'—'),h('time',null,fmtStamp(c.at))),h('p',{html:A.richText(c.text)})))))
+      ? h('ul',{class:'comments'},comments.map(c=>A.commentEl(c,{scope:'co:'+openId,editKey:cEdit,
+          canEdit:x=>!me()||x.author===me(),
+          onEdit:k=>{ cEdit=k; renderModal(); },
+          onSave:(k,text)=>{ const l0=leads[openId]; if(!l0) return; cEdit=null; put(openId,withLog({...l0,comments:A.editComments(l0.comments,k,text)},(me()||'Alguém')+' editou um comentário')); renderModal(); toast('Comentário editado'); }})))
       : h('p',{class:'c-empty'},'Nenhum comentário ainda.');
     const composer=h('div',{class:'subpanel composer'},
       h('div',{class:'field'},h('label',{for:'co-sub'},'Novo comentário'),
@@ -302,7 +305,7 @@ function renderModal(fresh){
           :[h('label',{class:'as-label',for:'co-author'},'Comentando como'),sel('co-author',PEOPLE.map(p=>({v:p,l:p})),PEOPLE[0])],
         h('span',{class:'spacer'}),
         h('button',{type:'button',class:'btn-mini',onclick:doSend},'Enviar')));
-    { const ta=composer.querySelector('textarea'); ta.before(A.fmtTools(ta)); }
+    { const ta=composer.querySelector('textarea'); ta.before(A.fmtTools(ta)); A.draftBind(ta,'co:'+openId); }
     body.append(h('div',{class:'field'},h('span',{class:'sec-label'},'Comentários ('+comments.length+')'),list,composer));
     if(l.history&&l.history.length){
       const det=h('details',{class:'hist-box',open:histOpen?'':null},h('summary',{class:'sec-label'},'Histórico'),
@@ -330,6 +333,7 @@ function renderModal(fresh){
 function readComment(){
   const el=g('co-sub'); const text=el?el.value.trim():''; if(!text) return null;
   const a=me()||(g('co-author')||{}).value||PEOPLE[0];
+  A.draftClear('co:'+openId);
   return {author:a,text,at:nowIso()};
 }
 function validate(v){
