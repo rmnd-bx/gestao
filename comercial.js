@@ -69,7 +69,8 @@ function addBizDays(n){ const d=new Date(); while(n>0){ d.setDate(d.getDate()+1)
 const leadUrl=id=>location.origin+location.pathname+'#comercial/'+id;
 const TASK_RULES={
   qualificado:{title:'Abordagem comercial · ',head:'Fazer a abordagem comercial deste lead qualificado.'},
-  followup:{title:'Follow-up · ',head:'Fazer o follow-up deste lead.'}
+  followup:{title:'Follow-up · ',head:'Fazer o follow-up deste lead.'},
+  producao:{title:'Produzir proposta · ',head:'Produzir a proposta comercial deste lead.',owner:'Ambos',days:1}
 };
 // Follow-up agendado (followAt): a tarefa vence no próprio dia (fim de semana: sexta anterior). Sem data: 1 dia útil após entrar na etapa.
 function followDue(l){
@@ -104,8 +105,9 @@ function stageTask(id,l,auto){
     (st==='followup'&&l.followAt?'Follow-up agendado para: '+fmtDate(l.followAt)+'\n':'')+'\n'+
     'Abrir o lead: '+leadUrl(id)+'\n\n'+
     'Criada automaticamente pelo Comercial.';
-  const due=st==='followup'?followDue(l):addBizDays(1);
-  A.addTask(tid,{title:R.title+who,due,status:st==='followup'&&l.followAt?statusFor(due):'semana',owner:auto?BOTH:(me()||BOTH),description},'Criada pelo Comercial ('+stageName(st)+')');
+  const due=st==='followup'?followDue(l):addBizDays(R.days||1);
+  const status=(st==='followup'&&l.followAt)||R.owner?statusFor(due):'semana';
+  A.addTask(tid,{title:R.title+who,due,status,owner:R.owner||(auto?BOTH:(me()||BOTH)),description},'Criada pelo Comercial ('+stageName(st)+')');
 }
 let autoBusy=false;
 function runAuto(){

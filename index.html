@@ -998,7 +998,8 @@ const AUTOS=[
   {mod:'Comercial',cls:'src-co',items:[
     {t:'Abordagem comercial',when:'Lead entra em Qualificados.',what:'Cria "Abordagem comercial · lead" com prazo de 1 dia útil, para quem moveu o lead.'},
     {t:'Abordados → Follow-up',when:'Lead fica 1 semana em Abordados (verificado a cada hora).',what:'Move o lead sozinho para Follow-up.'},
-    {t:'Tarefa de follow-up',when:'Lead entra em Follow-up.',what:'Cria "Follow-up · lead". Prazo: o dia marcado em "Fazer follow-up no dia"; sem data, 1 dia útil. Se a data mudar, o prazo da tarefa acompanha.'}]}
+    {t:'Tarefa de follow-up',when:'Lead entra em Follow-up.',what:'Cria "Follow-up · lead". Prazo: o dia marcado em "Fazer follow-up no dia"; sem data, 1 dia útil. Se a data mudar, o prazo da tarefa acompanha.'},
+    {t:'Tarefa de produção de proposta',when:'Lead entra em Produção de proposta.',what:'Cria "Produzir proposta · lead" para Danilo e Vick, com prazo de 1 dia útil.'}]}
 ];
 function openAutos(){
   const root=document.getElementById('modal-root');
