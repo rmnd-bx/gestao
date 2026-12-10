@@ -613,7 +613,7 @@ async function liLoad(){
     const qs=[]; if(sh.length) qs.push('shares=List('+sh.map(urnQ).join(',')+')'); if(ug.length) qs.push('ugcPosts=List('+ug.map(urnQ).join(',')+')');
     const pst=qs.length?await settle(liApi('organizationalEntityShareStatistics','q=organizationalEntity&'+ent+'&'+qs.join('&'))):null;
     const per={}; (pst&&pst.elements||[]).forEach(x=>{ per[x.share||x.ugcPost]=x.totalShareStatistics||{}; });
-    const postRows=inPeriod.map(x=>{ const s=per[x.id]||{}; return {id:x.id,text:(x.commentary||'').replace(/\{hashtag\|\\#\|([^}]+)\}/g,'#$1'),at:x.publishedAt||x.createdAt,impressions:+s.impressionCount||0,clicks:+s.clickCount||0,likes:+s.likeCount||0,comments:+s.commentCount||0,shares:+s.shareCount||0,engagement:+s.engagement||0}; })
+    const postRows=inPeriod.map(x=>{ const s=per[x.id]||{}; return {id:x.id,text:(x.commentary||'').replace(/\{hashtag\|\?#\|([^}]+)\}/g,'#$1').replace(/@\[([^\]]+)\]\([^)]*\)/g,'@$1'),at:x.publishedAt||x.createdAt,impressions:+s.impressionCount||0,clicks:+s.clickCount||0,likes:+s.likeCount||0,comments:+s.commentCount||0,shares:+s.shareCount||0,engagement:+s.engagement||0}; })
       .sort((m,n)=>n.impressions-m.impressions);
     li.cache[key]={at:new Date(),R,cur,prev,daily,followers:net&&net.firstDegreeSize,posts:postRows,recent};
   }catch(e){
