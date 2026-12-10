@@ -51,7 +51,7 @@ const fmtDay=s=>{ const [y,m,d]=s.split('-'); return d+'/'+m; };
 /* ---------- números ---------- */
 const nf=new Intl.NumberFormat('pt-BR');
 const num=v=>nf.format(Math.round(+v||0));
-const pct=v=>(+v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+const pct=v=>((+v||0)*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
 const dur=s=>{ s=Math.round(+s||0); const m=Math.floor(s/60); return m+'min '+pad(s%60)+'s'; };
 
 /* ---------- Google: login e API ---------- */
