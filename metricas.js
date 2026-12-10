@@ -21,7 +21,7 @@ const CHANNELS=[
 const PERIODS=[{id:'7',name:'7 dias'},{id:'28',name:'28 dias'},{id:'90',name:'90 dias'},{id:'mes',name:'Este mês'}];
 const SERIES=[{id:'activeUsers',name:'Usuários'},{id:'sessions',name:'Sessões'},{id:'screenPageViews',name:'Visualizações'}];
 
-let pref={ch:'site',period:'28',series:'activeUsers'};
+let pref={ch:'site',period:'28',series:'activeUsers',igPeriod:'28',igSeries:'reach'};
 try{ Object.assign(pref,JSON.parse(localStorage.getItem(PKEY)||'{}')); }catch(e){}
 const savePref=()=>{ try{ localStorage.setItem(PKEY,JSON.stringify(pref)); }catch(e){} };
 
@@ -169,7 +169,8 @@ const DEVICE_PT={desktop:'Computador',mobile:'Celular',tablet:'Tablet','smart tv
 const SRC_PT={'(direct)':'Direto (digitou o endereço)','(not set)':'Não identificado'};
 
 /* Gráfico de linha com cruz e dica ao passar o mouse. */
-function lineChart(daily,idx,label){
+function lineChart(daily,idx,label,ser){
+  ser=ser||SERIES;
   const box=h('div',{class:'mt-chart'});
   const tip=h('div',{class:'mt-tip',hidden:true});
   box.append(tip);
@@ -201,7 +202,7 @@ function lineChart(daily,idx,label){
       dot.setAttribute('cx',cx); dot.setAttribute('cy',cy); dot.setAttribute('visibility','visible');
       const [yy,mm,dd]=d.date.split('-'), wd=new Date(+yy,mm-1,+dd).toLocaleDateString('pt-BR',{weekday:'short'});
       tip.replaceChildren(h('b',null,wd.replace('.','')+', '+dd+'/'+mm),
-        ...SERIES.map((s,k)=>h('div',{class:k===idx?'on':''},h('span',null,s.name),h('strong',null,num(d.v[k])))));
+        ...ser.map((s,k)=>h('div',{class:k===idx?'on':''},h('span',null,s.name),h('strong',null,num(d.v[k])))));
       tip.hidden=false;
       const bx=cx*(r.width/W), left=Math.min(Math.max(bx+12,0),r.width-tip.offsetWidth-4);
       tip.style.left=(bx+12+tip.offsetWidth>r.width?bx-tip.offsetWidth-12:left)+'px';
@@ -266,9 +267,172 @@ function siteView(){
       barList('Conversões por evento',d.events,num,{empty:'Nenhuma conversão no período. Para contar cliques no WhatsApp ou envios de formulário, marque esses eventos como "evento principal" no GA4.'})),
     h('p',{class:'mt-fine'},'Fonte: Google Analytics 4 · '+fmtDay(d.R.cur.startDate)+' a '+fmtDay(d.R.cur.endDate)+', comparado com '+fmtDay(d.R.prev.startDate)+' a '+fmtDay(d.R.prev.endDate)+' · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))];
 }
+/* ---------- Instagram (Graph API da Meta, pelo Login do Facebook para Empresas) ---------- */
+const META={appId:'1135755842699032',configId:'1964952181554858',v:'v22.0'};
+const IGKEY='remind-ig-token';
+const IG_PERIODS=[{id:'7',name:'7 dias'},{id:'14',name:'14 dias'},{id:'28',name:'28 dias'}];
+const IG_SERIES=[{id:'reach',name:'Alcance'},{id:'follows',name:'Novos seguidores'}];
+const ig={token:null,acct:null,cache:{},loading:false,err:'',sdk:null,checked:false};
+try{ const t=JSON.parse(localStorage.getItem(IGKEY)||'null'); if(t&&t.exp>Date.now()+60000) ig.token=t; }catch(e){}
+const igOk=()=>ig.token&&ig.token.exp>Date.now()+30000;
+function loadFb(){
+  if(window.FB&&FB.login) return Promise.resolve();
+  if(ig.sdk) return ig.sdk;
+  ig.sdk=new Promise((res,rej)=>{
+    window.fbAsyncInit=()=>{ FB.init({appId:META.appId,cookie:false,xfbml:false,version:META.v}); res(); };
+    const s=document.createElement('script'); s.src='https://connect.facebook.net/pt_BR/sdk.js'; s.async=true; s.crossOrigin='anonymous';
+    s.onerror=()=>{ ig.sdk=null; rej(new Error('sdk')); };
+    document.head.appendChild(s);
+  });
+  return ig.sdk;
+}
+function igSave(a){ ig.token={access:a.accessToken,exp:Date.now()+(+a.expiresIn||3600)*1000}; try{ localStorage.setItem(IGKEY,JSON.stringify(ig.token)); }catch(e){} }
+function igConnect(){
+  const go=()=>FB.login(r=>{
+    if(r&&r.authResponse&&r.authResponse.accessToken){ igSave(r.authResponse); ig.err=''; ig.acct=null; ig.cache={}; igLoad(); }
+    else { ig.err='Login não concluído.'; render(); }
+  },{config_id:META.configId});
+  if(window.FB&&FB.login) go();   // precisa ser no clique, senão o navegador bloqueia a janela
+  else loadFb().then(()=>{ toast('Clique de novo em Conectar Instagram'); render(); },()=>toast('Não foi possível carregar o login do Facebook'));
+}
+// Se a pessoa já autorizou o app e está logada no Facebook, recupera o acesso sem janela.
+function igSilent(){
+  if(ig.checked||igOk()) return; ig.checked=true;
+  loadFb().then(()=>FB.getLoginStatus(r=>{ if(r&&r.status==='connected'&&r.authResponse){ igSave(r.authResponse); igLoad(); } else render(); }),()=>{});
+}
+function igDisconnect(){ ig.token=null; ig.acct=null; ig.cache={}; try{ localStorage.removeItem(IGKEY); }catch(e){} render(); }
+async function graph(path,params){
+  const q=new URLSearchParams({...(params||{}),access_token:ig.token.access});
+  const r=await fetch('https://graph.facebook.com/'+META.v+'/'+path+'?'+q);
+  const j=await r.json().catch(()=>({}));
+  if(j.error){
+    if(j.error.code===190){ ig.token=null; try{ localStorage.removeItem(IGKEY); }catch(e){} const e=new Error('expirou'); throw e; }
+    const e=new Error(j.error.message||'graph'); e.code=j.error.code; throw e;
+  }
+  return j;
+}
+// Pede várias métricas juntas; se alguma não existir para a conta, pede uma a uma e ignora as que falharem.
+async function igInsights(path,metrics,params){
+  try{ return (await graph(path,{metric:metrics.join(','),...params})).data||[]; }
+  catch(e){
+    if(e.message==='expirou') throw e;
+    const all=await Promise.allSettled(metrics.map(m=>graph(path,{metric:m,...params})));
+    return all.flatMap(x=>x.status==='fulfilled'?(x.value.data||[]):[]);
+  }
+}
+const IG_TOT=['reach','views','accounts_engaged','total_interactions','likes','comments','saves','shares','profile_links_taps'];
+async function igLoad(){
+  if(!igOk()){ render(); return; }
+  const key=pref.igPeriod;
+  ig.loading=true; ig.err=''; render();
+  try{
+    if(!ig.acct){
+      const r=await graph('me/accounts',{fields:'name,instagram_business_account{id,username}',limit:100});
+      const list=(r.data||[]).filter(p=>p.instagram_business_account);
+      if(!list.length) throw new Error('sem-ig');
+      const pick=list.find(p=>/remind/i.test(p.instagram_business_account.username||'')||/remind/i.test(p.name||''))||list[0];
+      ig.acct={id:pick.instagram_business_account.id,page:pick.name};
+    }
+    const id=ig.acct.id;
+    const prof=await graph(id,{fields:'username,name,profile_picture_url,followers_count,follows_count,media_count'});
+    Object.assign(ig.acct,prof);
+    const days=+key, now=Math.floor(Date.now()/1000);
+    const cur={since:now-days*86400,until:now}, prev={since:now-2*days*86400,until:now-days*86400};
+    const totals=async R=>{ const o={}; (await igInsights(id+'/insights',IG_TOT,{period:'day',metric_type:'total_value',...R})).forEach(m=>{ o[m.name]=m.total_value?+m.total_value.value||0:0; }); return o; };
+    const [tc,tp,series,media]=await Promise.all([
+      totals(cur), totals(prev),
+      igInsights(id+'/insights',['reach','follower_count'],{period:'day',...cur}),
+      graph(id+'/media',{fields:'id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count',limit:50})
+    ]);
+    // Série diária: o end_time da Meta marca o fim do dia (horário do Pacífico) — o dia é o anterior.
+    const byDay={};
+    series.forEach(m=>(m.values||[]).forEach(v=>{ const d=ymd(new Date(Date.parse(v.end_time)-12*3600e3)); (byDay[d]=byDay[d]||[0,0])[m.name==='reach'?0:1]=+v.value||0; }));
+    const daily=[]; for(let d=new Date((cur.since+86400)*1000);d<=new Date(now*1000);d=addDays(d,1)){ const k=ymd(d); daily.push({date:k,v:byDay[k]||[0,0]}); }
+    const hasFollows=series.some(m=>m.name==='follower_count');
+    // Posts do período (ou os mais recentes, se não houve post).
+    const all=(media.data||[]);
+    let posts=all.filter(m=>Date.parse(m.timestamp)>=cur.since*1000), recent=false;
+    if(!posts.length){ posts=all.slice(0,6); recent=true; }
+    posts=posts.slice(0,24);
+    const ins=await Promise.all(posts.map(m=>igInsights(m.id+'/insights',['reach','saved','shares','views','total_interactions'],{}).catch(()=>[])));
+    posts=posts.map((m,i)=>{ const o={}; ins[i].forEach(x=>{ o[x.name]=x.values&&x.values[0]?+x.values[0].value||0:(x.total_value?+x.total_value.value||0:0); }); return {...m,ins:o}; });
+    posts.sort((a,b)=>(b.ins.reach||0)-(a.ins.reach||0));
+    ig.cache[key]={at:new Date(),cur,prev,tc,tp,daily,hasFollows,posts,recent};
+  }catch(e){
+    ig.err=e.message==='expirou'?'':e.message==='sem-ig'
+      ?'Nenhuma conta profissional do Instagram ligada às Páginas que você administra. No Instagram: Configurações → Tipo de conta e ferramentas → mudar para conta profissional, e ligue à Página REMIND.'
+      :(e.code===10||e.code===200)?'A Meta negou uma permissão. Clique em Desconectar e conecte de novo marcando todas as permissões (Páginas e Instagram).'
+      :'Não foi possível carregar os dados do Instagram ('+e.message+').';
+  }
+  ig.loading=false;
+  if(pref.igPeriod===key) render();
+}
+const fmtTs=ts=>new Date(ts*1000).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+function igConnectCard(){
+  loadFb().catch(()=>{});   // deixa o SDK pronto para o clique abrir a janela
+  return h('section',{class:'mt-connect'},
+    h('div',{class:'mt-connect-ico ig',html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>'}),
+    h('h2',null,'Conectar o Instagram'),
+    h('p',null,'Entre com o Facebook que administra a Página REMIND e autorize o app "REMIND Gestão". Os dados vêm do Instagram profissional ligado à Página.'),
+    ig.err?h('p',{class:'mt-err'},ig.err):null,
+    h('button',{type:'button',class:'btn btn-primary',onclick:igConnect},ig.token?'Reconectar':'Conectar Instagram'),
+    h('p',{class:'mt-fine'},'Na janela da Meta, deixe marcadas a Página REMIND e a conta do Instagram. O app está em modo de desenvolvimento: só quem tem função no app (Danilo; outras pessoas precisam ser adicionadas como testadoras) consegue conectar.'));
+}
+function igView(){
+  if(!igOk()){ igSilent(); return [igConnectCard()]; }
+  const d=ig.cache[pref.igPeriod], a=ig.acct||{};
+  const bar=h('div',{class:'mt-bar-top'},
+    a.username?h('a',{class:'mt-ig-prof',href:'https://www.instagram.com/'+a.username+'/',target:'_blank',rel:'noopener noreferrer'},
+      a.profile_picture_url?h('img',{src:a.profile_picture_url,alt:'',referrerpolicy:'no-referrer'}):null,
+      h('span',null,h('strong',null,'@'+a.username),h('small',null,num(a.followers_count)+' seguidores · '+num(a.media_count)+' posts'))):null,
+    tabs(IG_PERIODS,pref.igPeriod,id=>{ pref.igPeriod=id; savePref(); if(!ig.cache[id]) igLoad(); else render(); },'Período'),
+    h('span',{class:'spacer'}),
+    h('button',{type:'button',class:'btn btn-sm',disabled:ig.loading,onclick:()=>{ delete ig.cache[pref.igPeriod]; igLoad(); }},ig.loading?'Atualizando…':'Atualizar'),
+    h('button',{type:'button',class:'btn btn-sm btn-ghost',onclick:igDisconnect},'Desconectar'));
+  if(ig.err) return [bar,h('p',{class:'mt-err'},ig.err)];
+  if(!d) return [bar,h('p',{class:'mt-empty big'},'Carregando dados do Instagram…')];
+  const c=d.tc, p=d.tp, idx=Math.max(0,IG_SERIES.findIndex(s=>s.id===pref.igSeries));
+  const gained=d.daily.reduce((s,x)=>s+x.v[1],0);
+  const chart=lineChart(d.daily,idx,IG_SERIES[idx].name,IG_SERIES);
+  requestAnimationFrame(()=>chart._draw());
+  const series=d.hasFollows?IG_SERIES:IG_SERIES.slice(0,1);
+  return [bar,
+    h('div',{class:'mt-kpis'},
+      h('div',{class:'mt-kpi'},h('div',{class:'tile-label'},'Seguidores'),h('div',{class:'mt-kpi-val'},num(a.followers_count)),
+        h('span',{class:'mt-delta '+(d.hasFollows?(gained>0?'up':'flat'):'flat')},d.hasFollows?(gained>0?'▲ +'+num(gained)+' no período':'sem novos no período'):'—')),
+      kpi('Alcance',c.reach,p.reach,num,'Contas únicas que viram seus conteúdos'),
+      kpi('Visualizações',c.views,p.views,num,'Vezes que os conteúdos foram vistos'),
+      kpi('Contas engajadas',c.accounts_engaged,p.accounts_engaged,num,'Contas que interagiram'),
+      kpi('Interações',c.total_interactions,p.total_interactions,num,'Curtidas, comentários, salvamentos, compartilhamentos e respostas'),
+      kpi('Salvamentos',c.saves,p.saves,num),
+      kpi('Cliques no link',c.profile_links_taps,p.profile_links_taps,num,'Toques nos links do perfil')),
+    h('section',{class:'mt-panel wide'},
+      h('div',{class:'mt-panel-head'},h('h3',{class:'mt-panel-title'},IG_SERIES[idx].name+' por dia'),
+        series.length>1?tabs(series,IG_SERIES[idx].id,id=>{ pref.igSeries=id; savePref(); render(); },'Métrica do gráfico'):null),
+      chart),
+    h('div',{class:'mt-grid'},
+      barList('Interações por tipo',[{label:'Curtidas',value:c.likes||0},{label:'Comentários',value:c.comments||0},{label:'Salvamentos',value:c.saves||0},{label:'Compartilhamentos',value:c.shares||0}].filter(x=>x.value>0),num,{share:true,empty:'Sem interações no período.'}),
+      h('section',{class:'mt-panel mt-span2'},
+        h('h3',{class:'mt-panel-title'},d.recent?'Posts mais recentes (nenhum post no período)':'Posts do período · por alcance'),
+        d.posts.length?h('ol',{class:'mt-posts'},d.posts.slice(0,12).map(m=>{
+          const img=m.media_type==='VIDEO'?m.thumbnail_url:(m.media_url||m.thumbnail_url);
+          const kind=m.media_product_type==='REELS'?'Reels':m.media_type==='CAROUSEL_ALBUM'?'Carrossel':m.media_type==='VIDEO'?'Vídeo':'Foto';
+          return h('li',null,h('a',{href:m.permalink,target:'_blank',rel:'noopener noreferrer',class:'mt-post'},
+            h('div',{class:'mt-post-img'},img?h('img',{src:img,alt:'',loading:'lazy',referrerpolicy:'no-referrer'}):null,h('span',{class:'mt-post-kind'},kind)),
+            h('div',{class:'mt-post-body'},
+              h('p',{class:'mt-post-cap'},(m.caption||'Sem legenda').split('\n')[0]),
+              h('div',{class:'mt-post-meta'},new Date(m.timestamp).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})),
+              h('dl',{class:'mt-post-stats'},
+                h('div',null,h('dt',null,'Alcance'),h('dd',null,num(m.ins.reach))),
+                h('div',null,h('dt',null,'Curtidas'),h('dd',null,num(m.like_count))),
+                h('div',null,h('dt',null,'Coment.'),h('dd',null,num(m.comments_count))),
+                h('div',null,h('dt',null,'Salvos'),h('dd',null,num(m.ins.saved))),
+                h('div',null,h('dt',null,'Compart.'),h('dd',null,num(m.ins.shares)))))));
+        })):h('p',{class:'mt-empty'},'Nenhum post encontrado.'))),
+    h('p',{class:'mt-fine'},'Fonte: Instagram (Meta) · @'+(a.username||'')+' · '+fmtTs(d.cur.since)+' a '+fmtTs(d.cur.until)+', comparado com '+fmtTs(d.prev.since)+' a '+fmtTs(d.prev.until)+' · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))];
+}
 const SOON={
   ads:{title:'Anúncios (Meta Ads)',what:['Investimento, alcance e impressões','Cliques, CTR e custo por clique','Leads e custo por lead por campanha'],how:'Conecta pela Meta (Business Suite + app no Meta for Developers).'},
-  instagram:{title:'Instagram',what:['Seguidores e crescimento','Alcance e visitas ao perfil','Posts e Reels com melhor desempenho'],how:'Conecta pela Meta, junto com os anúncios (Instagram profissional ligado à página do Facebook).'},
   linkedin:{title:'LinkedIn',what:['Seguidores da página','Impressões e engajamento','Posts com melhor desempenho'],how:'Exige aprovação do LinkedIn para a API de páginas (alguns dias).'}
 };
 function soonView(id){
@@ -282,16 +446,19 @@ function soonView(id){
 function render(){
   const r=root(); if(!r) return;
   const t=document.getElementById('mt-tabs');
-  if(t) t.replaceChildren(...tabs(CHANNELS,pref.ch,id=>{ pref.ch=id; savePref(); render(); if(id==='site'&&tokenOk()&&!cache[pref.period]&&!loading) load(); },'Canal').childNodes);
-  note(pref.ch==='site'&&tokenOk()&&loading?'Carregando…':'');
-  r.replaceChildren(...(pref.ch==='site'?siteView():soonView(pref.ch)).filter(Boolean));
+  if(t) t.replaceChildren(...tabs(CHANNELS,pref.ch,id=>{ pref.ch=id; savePref(); render(); autoLoad(); },'Canal').childNodes);
+  note((pref.ch==='site'&&tokenOk()&&loading)||(pref.ch==='instagram'&&igOk()&&ig.loading)?'Carregando…':'');
+  r.replaceChildren(...(pref.ch==='site'?siteView():pref.ch==='instagram'?igView():soonView(pref.ch)).filter(Boolean));
 }
 
 A.onLeave.push(()=>{ active=false; });
 function onRoute(v){
   if(v!=='metricas'){ active=false; return; }
-  active=true; render();
+  active=true; render(); autoLoad();
+}
+function autoLoad(){
   if(pref.ch==='site'&&tokenOk()&&!cache[pref.period]&&!loading) load();
+  if(pref.ch==='instagram'&&igOk()&&!ig.cache[pref.igPeriod]&&!ig.loading) igLoad();
 }
 A.onRoute.push(onRoute);
 if(A.route) onRoute(A.route.view);   // sistema aberto direto em #metricas
