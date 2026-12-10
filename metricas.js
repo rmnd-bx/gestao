@@ -21,7 +21,7 @@ const CHANNELS=[
 const PERIODS=[{id:'7',name:'7 dias'},{id:'28',name:'28 dias'},{id:'90',name:'90 dias'},{id:'mes',name:'Este mês'}];
 const SERIES=[{id:'activeUsers',name:'Usuários'},{id:'sessions',name:'Sessões'},{id:'screenPageViews',name:'Visualizações'}];
 
-let pref={ch:'site',period:'28',series:'activeUsers',igPeriod:'28',igSeries:'reach',adPeriod:'28',adSeries:'spend',adAcct:''};
+let pref={ch:'site',period:'28',series:'activeUsers',igPeriod:'28',igSeries:'reach',adPeriod:'28',adSeries:'spend',adAcct:'',liPeriod:'28',liSeries:'impressions'};
 try{ Object.assign(pref,JSON.parse(localStorage.getItem(PKEY)||'{}')); }catch(e){}
 const savePref=()=>{ try{ localStorage.setItem(PKEY,JSON.stringify(pref)); }catch(e){} };
 
@@ -530,8 +530,154 @@ function adView(){
       :h('p',{class:'mt-empty'},'Nenhuma campanha com veiculação no período.')),
     h('p',{class:'mt-fine'},'Fonte: Meta Ads · '+(acct?acct.name+' · ':'')+fmtDay(d.R.cur.startDate)+' a '+fmtDay(d.R.cur.endDate)+', comparado com '+fmtDay(d.R.prev.startDate)+' a '+fmtDay(d.R.prev.endDate)+' · CTR e CPC consideram cliques no link · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))];
 }
+/* ---------- LinkedIn (Community Management API, via ponte na Cloudflare) ---------- */
+const LI={proxy:window.LI_PROXY||'',orgName:/remind/i};   // proxy: endereço do Worker (worker/linkedin-proxy.js)
+const LIKEY='remind-li-token';
+const LI_SERIES=[{id:'impressions',name:'Impressões'},{id:'followers',name:'Novos seguidores'},{id:'views',name:'Visitas à página'}];
+const li={token:null,org:null,cache:{},loading:false,err:''};
+try{ const t=JSON.parse(localStorage.getItem(LIKEY)||'null'); if(t&&t.exp>Date.now()+60000) li.token=t; }catch(e){}
+const liOk=()=>li.token&&li.token.exp>Date.now()+30000;
+// Volta do login: #metricas/li=<token>&exp=<s>  ou  #metricas/li_err=<msg>
+function liFromRoute(sub){
+  if(!sub||!/^li(_err)?=/.test(sub)) return false;
+  const q=new URLSearchParams(sub);
+  if(q.get('li')){ li.token={access:q.get('li'),exp:Date.now()+(+q.get('exp')||3600)*1000}; li.err=''; li.org=null; li.cache={}; try{ localStorage.setItem(LIKEY,JSON.stringify(li.token)); }catch(e){} }
+  else li.err=q.get('li_err')||'Login não concluído.';
+  pref.ch='linkedin'; savePref();
+  history.replaceState(null,'','#metricas');
+  return true;
+}
+function liConnect(){ location.href=LI.proxy+'/login?return='+encodeURIComponent(location.origin+location.pathname+'#metricas'); }
+function liDisconnect(){ li.token=null; li.org=null; li.cache={}; try{ localStorage.removeItem(LIKEY); }catch(e){} render(); }
+async function liApi(path,query,finder){
+  const r=await fetch(LI.proxy+'/api/'+path+(query?'?'+query:''),{headers:{Authorization:'Bearer '+li.token.access,...(finder?{'X-RestLi-Method':'FINDER'}:{})}});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401){ li.token=null; try{ localStorage.removeItem(LIKEY); }catch(e){} throw new Error('expirou'); }
+  if(!r.ok){ const e=new Error(j.message||('HTTP '+r.status)); e.status=r.status; throw e; }
+  return j;
+}
+const urnQ=u=>encodeURIComponent(u);
+const tiDay=(a,b)=>'timeIntervals=(timeRange:(start:'+a+',end:'+b+'),timeGranularityType:DAY)';
+const tiAll=(a,b)=>'timeIntervals.timeGranularityType=ALL&timeIntervals.timeRange.start='+a+'&timeIntervals.timeRange.end='+b;
+const msOf=s=>new Date(s+'T00:00').getTime();
+async function liLoad(){
+  if(!liOk()||!LI.proxy){ render(); return; }
+  const key=pref.liPeriod;
+  li.loading=true; li.err=''; render();
+  try{
+    if(!li.org){
+      const acl=await liApi('organizationAcls','q=roleAssignee&role=ADMINISTRATOR&state=APPROVED',true);
+      const ids=(acl.elements||[]).map(x=>String(x.organization||'').split(':').pop()).filter(Boolean);
+      if(!ids.length) throw new Error('sem-org');
+      const orgs=await Promise.all(ids.map(id=>liApi('organizations/'+id).catch(()=>null)));
+      const list=orgs.filter(Boolean);
+      const pick=list.find(o=>LI.orgName.test(o.localizedName||''))||list[0];
+      li.org={id:String(pick.id),urn:'urn:li:organization:'+pick.id,name:pick.localizedName,vanity:pick.vanityName};
+    }
+    const o=li.org, R=ranges(key);
+    const a=msOf(R.cur.startDate), b=msOf(ymd(addDays(new Date(R.cur.endDate+'T00:00'),1))), pa=msOf(R.prev.startDate);
+    const ent='organizationalEntity='+urnQ(o.urn);
+    const settle=p=>p.then(v=>v,()=>null);
+    const [net,shDay,shCur,shPrev,flDay,flPrev,pgDay,pgPrev,posts]=await Promise.all([
+      settle(liApi('networkSizes/'+urnQ(o.urn),'edgeType=COMPANY_FOLLOWED_BY_MEMBER')),
+      settle(liApi('organizationalEntityShareStatistics','q=organizationalEntity&'+ent+'&'+tiDay(a,b))),
+      settle(liApi('organizationalEntityShareStatistics','q=organizationalEntity&'+ent+'&'+tiAll(a,b))),
+      settle(liApi('organizationalEntityShareStatistics','q=organizationalEntity&'+ent+'&'+tiAll(pa,a))),
+      settle(liApi('organizationalEntityFollowerStatistics','q=organizationalEntity&'+ent+'&'+tiDay(a,b))),
+      settle(liApi('organizationalEntityFollowerStatistics','q=organizationalEntity&'+ent+'&'+tiDay(pa,a))),
+      settle(liApi('organizationPageStatistics','q=organization&organization='+urnQ(o.urn)+'&'+tiDay(a,b))),
+      settle(liApi('organizationPageStatistics','q=organization&organization='+urnQ(o.urn)+'&'+tiDay(pa,a))),
+      settle(liApi('posts','q=author&author='+urnQ(o.urn)+'&count=30&sortBy=CREATED',true))
+    ]);
+    if(!shCur&&!flDay&&!net) throw new Error('sem-acesso');
+    const sum=(els,f)=>(els&&els.elements||[]).reduce((s,x)=>s+(+f(x)||0),0);
+    const st=x=>x&&x.elements&&x.elements[0]&&x.elements[0].totalShareStatistics||{};
+    const gain=x=>(x.followerGains?(+x.followerGains.organicFollowerGain||0)+(+x.followerGains.paidFollowerGain||0):0);
+    const pv=x=>x.totalPageStatistics&&x.totalPageStatistics.views&&x.totalPageStatistics.views.allPageViews?x.totalPageStatistics.views.allPageViews.pageViews:0;
+    const byDay={}, put=(t,k,v)=>{ const d=ymd(new Date(t)); (byDay[d]=byDay[d]||[0,0,0])[k]+=+v||0; };
+    (shDay&&shDay.elements||[]).forEach(x=>put(x.timeRange.start,0,x.totalShareStatistics&&x.totalShareStatistics.impressionCount));
+    (flDay&&flDay.elements||[]).forEach(x=>put(x.timeRange.start,1,gain(x)));
+    (pgDay&&pgDay.elements||[]).forEach(x=>put(x.timeRange.start,2,pv(x)));
+    const daily=[]; for(let d=new Date(R.cur.startDate+'T00:00');ymd(d)<=R.cur.endDate;d=addDays(d,1)){ const k=ymd(d); daily.push({date:k,v:byDay[k]||[0,0,0]}); }
+    const c=st(shCur), p=st(shPrev);
+    const tot=x=>({impressions:+x.impressionCount||0,unique:+x.uniqueImpressionsCount||0,clicks:+x.clickCount||0,likes:+x.likeCount||0,comments:+x.commentCount||0,shares:+x.shareCount||0,engagement:+x.engagement||0});
+    const cur=tot(c), prev=tot(p);
+    cur.followers=sum(flDay,gain); prev.followers=sum(flPrev,gain);
+    cur.views=sum(pgDay,pv); prev.views=sum(pgPrev,pv);
+    // Posts do período com estatísticas por post.
+    let list=(posts&&posts.elements||[]).filter(x=>x.lifecycleState!=='DELETED');
+    let inPeriod=list.filter(x=>(x.publishedAt||x.createdAt)>=a), recent=false;
+    if(!inPeriod.length){ inPeriod=list.slice(0,6); recent=true; }
+    inPeriod=inPeriod.slice(0,20);
+    const sh=inPeriod.filter(x=>/^urn:li:share:/.test(x.id)).map(x=>x.id), ug=inPeriod.filter(x=>/^urn:li:ugcPost:/.test(x.id)).map(x=>x.id);
+    const qs=[]; if(sh.length) qs.push('shares=List('+sh.map(urnQ).join(',')+')'); if(ug.length) qs.push('ugcPosts=List('+ug.map(urnQ).join(',')+')');
+    const pst=qs.length?await settle(liApi('organizationalEntityShareStatistics','q=organizationalEntity&'+ent+'&'+qs.join('&'))):null;
+    const per={}; (pst&&pst.elements||[]).forEach(x=>{ per[x.share||x.ugcPost]=x.totalShareStatistics||{}; });
+    const postRows=inPeriod.map(x=>{ const s=per[x.id]||{}; return {id:x.id,text:(x.commentary||'').replace(/\{hashtag\|\\#\|([^}]+)\}/g,'#$1'),at:x.publishedAt||x.createdAt,impressions:+s.impressionCount||0,clicks:+s.clickCount||0,likes:+s.likeCount||0,comments:+s.commentCount||0,shares:+s.shareCount||0,engagement:+s.engagement||0}; })
+      .sort((m,n)=>n.impressions-m.impressions);
+    li.cache[key]={at:new Date(),R,cur,prev,daily,followers:net&&net.firstDegreeSize,posts:postRows,recent};
+  }catch(e){
+    li.err=e.message==='expirou'?'':e.message==='sem-org'
+      ?'Este perfil do LinkedIn não aparece como administrador de nenhuma Página. Entre com um perfil que administre a Página REMIND®.'
+      :(e.message==='sem-acesso'||e.status===403)?'O LinkedIn ainda não liberou o acesso às estatísticas da Página. Isso depende da aprovação da Community Management API no app REMIND Gestão.'
+      :'Não foi possível carregar os dados do LinkedIn ('+e.message+').';
+  }
+  li.loading=false;
+  if(pref.liPeriod===key) render();
+}
+function liConnectCard(){
+  return h('section',{class:'mt-connect'},
+    h('div',{class:'mt-connect-ico li',html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 10v7M8 7v.01M12 17v-4a2 2 0 0 1 4 0v4M12 10v7"/></svg>'}),
+    h('h2',null,'Conectar o LinkedIn'),
+    LI.proxy
+      ?h('p',null,'Entre com o perfil do LinkedIn que administra a Página REMIND® e autorize o app "REMIND Gestão". O acesso vale por 60 dias.')
+      :h('p',null,'A conexão com o LinkedIn está sendo configurada: falta a aprovação do LinkedIn para a API de Páginas.'),
+    li.err?h('p',{class:'mt-err'},li.err):null,
+    LI.proxy?h('button',{type:'button',class:'btn btn-primary',onclick:liConnect},li.token?'Reconectar':'Conectar LinkedIn'):null);
+}
+function liView(){
+  if(!liOk()||!LI.proxy) return [liConnectCard()];
+  const d=li.cache[pref.liPeriod], o=li.org||{};
+  const bar=h('div',{class:'mt-bar-top'},
+    o.name?h('a',{class:'mt-acct-name',href:'https://www.linkedin.com/company/'+(o.vanity||o.id)+'/',target:'_blank',rel:'noopener noreferrer'},o.name):null,
+    tabs(PERIODS,pref.liPeriod,id=>{ pref.liPeriod=id; savePref(); if(!li.cache[id]) liLoad(); else render(); },'Período'),
+    h('span',{class:'spacer'}),
+    h('button',{type:'button',class:'btn btn-sm',disabled:li.loading,onclick:()=>{ delete li.cache[pref.liPeriod]; liLoad(); }},li.loading?'Atualizando…':'Atualizar'),
+    h('button',{type:'button',class:'btn btn-sm btn-ghost',onclick:liDisconnect},'Desconectar'));
+  if(li.err) return [bar,h('p',{class:'mt-err'},li.err)];
+  if(!d) return [bar,h('p',{class:'mt-empty big'},'Carregando dados do LinkedIn…')];
+  const c=d.cur, p=d.prev, idx=Math.max(0,LI_SERIES.findIndex(s=>s.id===pref.liSeries));
+  const chart=lineChart(d.daily,idx,LI_SERIES[idx].name,LI_SERIES);
+  requestAnimationFrame(()=>chart._draw());
+  const rate=v=>(v*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+  return [bar,
+    h('div',{class:'mt-kpis'},
+      h('div',{class:'mt-kpi'},h('div',{class:'tile-label'},'Seguidores'),h('div',{class:'mt-kpi-val'},d.followers!=null?num(d.followers):'—'),
+        h('span',{class:'mt-delta '+(c.followers>0?'up':'flat')},c.followers>0?'▲ +'+num(c.followers)+' no período':'sem novos no período')),
+      kpi('Impressões',c.impressions,p.impressions,num,'Vezes que os posts da Página apareceram'),
+      kpi('Cliques',c.clicks,p.clicks,num,'Cliques nos posts, no nome ou no logo'),
+      kpi('Reações',c.likes,p.likes,num),
+      kpi('Comentários',c.comments,p.comments,num),
+      kpi('Compartilhamentos',c.shares,p.shares,num),
+      kpi('Taxa de engajamento',c.engagement,p.engagement,rate,'(cliques + reações + comentários + compartilhamentos) ÷ impressões')),
+    h('section',{class:'mt-panel wide'},
+      h('div',{class:'mt-panel-head'},h('h3',{class:'mt-panel-title'},LI_SERIES[idx].name+' por dia'),
+        tabs(LI_SERIES,LI_SERIES[idx].id,id=>{ pref.liSeries=id; savePref(); render(); },'Métrica do gráfico')),
+      chart),
+    h('section',{class:'mt-panel wide'},
+      h('h3',{class:'mt-panel-title'},d.recent?'Posts mais recentes (nenhum post no período)':'Posts do período · por impressões'),
+      d.posts.length?h('div',{class:'mt-table-wrap'},h('table',{class:'mt-table'},
+        h('thead',null,h('tr',null,['Post','Data','Impressões','Cliques','Reações','Coment.','Compart.','Engajamento'].map((t,i)=>h('th',{class:i>1?'num':''},t)))),
+        h('tbody',null,d.posts.map(x=>h('tr',null,
+          h('td',{class:'mt-camp'},h('a',{href:'https://www.linkedin.com/feed/update/'+x.id+'/',target:'_blank',rel:'noopener noreferrer'},(x.text.split('\n')[0]||'Sem texto').slice(0,120))),
+          h('td',null,new Date(x.at).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})),
+          h('td',{class:'num'},num(x.impressions)),h('td',{class:'num'},num(x.clicks)),h('td',{class:'num'},num(x.likes)),
+          h('td',{class:'num'},num(x.comments)),h('td',{class:'num'},num(x.shares)),h('td',{class:'num'},rate(x.engagement)))))))
+      :h('p',{class:'mt-empty'},'Nenhum post encontrado.')),
+    h('p',{class:'mt-fine'},'Fonte: LinkedIn · '+(o.name||'')+' · '+fmtDay(d.R.cur.startDate)+' a '+fmtDay(d.R.cur.endDate)+', comparado com '+fmtDay(d.R.prev.startDate)+' a '+fmtDay(d.R.prev.endDate)+' · o LinkedIn atualiza as estatísticas com até 2 dias de atraso · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))];
+}
 const SOON={
-  linkedin:{title:'LinkedIn',what:['Seguidores da página','Impressões e engajamento','Posts com melhor desempenho'],how:'Exige aprovação do LinkedIn para a API de páginas (alguns dias).'}
+
 };
 function soonView(id){
   const s=SOON[id];
@@ -545,20 +691,22 @@ function render(){
   const r=root(); if(!r) return;
   const t=document.getElementById('mt-tabs');
   if(t) t.replaceChildren(...tabs(CHANNELS,pref.ch,id=>{ pref.ch=id; savePref(); render(); autoLoad(); },'Canal').childNodes);
-  note((pref.ch==='site'&&tokenOk()&&loading)||(pref.ch==='instagram'&&igOk()&&ig.loading)||(pref.ch==='ads'&&igOk()&&ad.loading)?'Carregando…':'');
-  r.replaceChildren(...(pref.ch==='site'?siteView():pref.ch==='instagram'?igView():pref.ch==='ads'?adView():soonView(pref.ch)).filter(Boolean));
+  note((pref.ch==='site'&&tokenOk()&&loading)||(pref.ch==='instagram'&&igOk()&&ig.loading)||(pref.ch==='ads'&&igOk()&&ad.loading)||(pref.ch==='linkedin'&&liOk()&&li.loading)?'Carregando…':'');
+  r.replaceChildren(...(pref.ch==='site'?siteView():pref.ch==='instagram'?igView():pref.ch==='ads'?adView():pref.ch==='linkedin'?liView():soonView(pref.ch)).filter(Boolean));
 }
 
 A.onLeave.push(()=>{ active=false; });
-function onRoute(v){
+function onRoute(v,sub){
   if(v!=='metricas'){ active=false; return; }
+  liFromRoute(sub);
   active=true; render(); autoLoad();
 }
 function autoLoad(){
   if(pref.ch==='site'&&tokenOk()&&!cache[pref.period]&&!loading) load();
   if(pref.ch==='instagram'&&igOk()&&!ig.cache[pref.igPeriod]&&!ig.loading) igLoad();
   if(pref.ch==='ads'&&igOk()&&!ad.cache[pref.adAcct+'|'+pref.adPeriod]&&!ad.loading) adLoad();
+  if(pref.ch==='linkedin'&&liOk()&&LI.proxy&&!li.cache[pref.liPeriod]&&!li.loading) liLoad();
 }
 A.onRoute.push(onRoute);
-if(A.route) onRoute(A.route.view);   // sistema aberto direto em #metricas
+if(A.route) onRoute(A.route.view,A.route.sub);   // sistema aberto direto em #metricas
 })();
