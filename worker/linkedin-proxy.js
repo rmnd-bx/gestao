@@ -8,9 +8,17 @@
  *   LI_CLIENT_ID      texto   Client ID do app no LinkedIn
  *   LI_CLIENT_SECRET  secreto Primary Client Secret do app no LinkedIn
  *
+ * Também guarda o acesso de Meta e Google (os logins feitos no navegador duram só 1–2 horas):
+ *   META_APP_ID / META_APP_SECRET           app "REMIND Gestão" da Meta (o segredo como Secret)
+ *   GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET cliente OAuth do projeto remind-gestao (o segredo como Secret)
+ *
  * Rotas:
  *   GET /login?return=<url>   → manda para a tela de autorização do LinkedIn
  *   GET /callback             → troca o código pelo token e volta ao sistema com #metricas/li=<token>&exp=<segundos>
+ *   POST /meta/exchange {token} → troca o token curto da Meta por um de 60 dias
+ *   GET /google/login?return=<url> → login do Google com acesso offline
+ *   GET /google/callback         → volta ao sistema com #metricas/ga=<token>&gexp=<s>&grt=<renovação cifrada>
+ *   POST /google/refresh {rt}    → novo token do Google a partir da renovação cifrada
  *   GET /api/<caminho>?<query> → repassa para https://api.linkedin.com/rest/<caminho> com o token do cabeçalho Authorization
  */
 const APP_ORIGIN = 'https://gestao.rmnd.com.br';
@@ -19,11 +27,45 @@ const LI_VERSION = '202511';
 
 const cors = origin => ({
   'Access-Control-Allow-Origin': origin === APP_ORIGIN ? APP_ORIGIN : 'null',
-  'Access-Control-Allow-Headers': 'Authorization, X-RestLi-Method',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, X-RestLi-Method, Content-Type',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Max-Age': '86400',
   'Vary': 'Origin'
 });
+
+const GA_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
+const json = (o, origin, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors(origin), 'Content-Type': 'application/json' } });
+const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+// A renovação do Google vai cifrada para o navegador: só este Worker consegue usá-la.
+async function rtKey(env) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.GOOGLE_CLIENT_SECRET), 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new TextEncoder().encode('remind-rt'), info: new Uint8Array() }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function seal(env, text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await rtKey(env), new TextEncoder().encode(text));
+  return b64u(iv) + '.' + b64u(ct);
+}
+async function unseal(env, blob) {
+  const [iv, ct] = String(blob || '').split('.');
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64u(iv) }, await rtKey(env), unb64u(ct));
+  return new TextDecoder().decode(pt);
+}
+function startLogin(url, ret, cookie, authUrl) {
+  if (!ret.startsWith(APP_ORIGIN + '/')) return new Response('return inválido', { status: 400 });
+  const nonce = crypto.randomUUID();
+  authUrl.searchParams.set('state', nonce);
+  return new Response(null, { status: 302, headers: {
+    Location: authUrl.toString(),
+    'Set-Cookie': `${cookie}=${nonce}|${encodeURIComponent(ret)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`
+  }});
+}
+function readState(req, cookie) {
+  const ck = (req.headers.get('Cookie') || '').match(new RegExp(cookie + '=([^;]+)'));
+  const [nonce, retEnc] = ck ? ck[1].split('|') : [];
+  return { nonce, ret: retEnc ? decodeURIComponent(retEnc) : APP_ORIGIN + '/#metricas' };
+}
 
 export default {
   async fetch(req, env) {
@@ -69,6 +111,56 @@ export default {
       const j = await r.json().catch(() => ({}));
       if (!j.access_token) return back('li_err=' + encodeURIComponent(j.error_description || 'Falha ao obter o token'));
       return back('li=' + encodeURIComponent(j.access_token) + '&exp=' + (j.expires_in || 0));
+    }
+
+    if (url.pathname === '/meta/exchange' && req.method === 'POST') {
+      if (origin !== APP_ORIGIN) return new Response('origem não permitida', { status: 403 });
+      const { token } = await req.json().catch(() => ({}));
+      if (!token) return json({ error: 'sem token' }, origin, 400);
+      const q = new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: env.META_APP_ID, client_secret: env.META_APP_SECRET, fb_exchange_token: token });
+      const r = await fetch('https://graph.facebook.com/v22.0/oauth/access_token?' + q);
+      const j = await r.json().catch(() => ({}));
+      if (!j.access_token) return json({ error: (j.error && j.error.message) || 'falha na troca' }, origin, 400);
+      return json({ access_token: j.access_token, expires_in: j.expires_in || 5184000 }, origin);
+    }
+
+    if (url.pathname === '/google/login') {
+      const auth = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+      auth.search = new URLSearchParams({
+        response_type: 'code', client_id: env.GOOGLE_CLIENT_ID, redirect_uri: self + '/google/callback',
+        scope: GA_SCOPE, access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true'
+      });
+      return startLogin(url, url.searchParams.get('return') || APP_ORIGIN + '/#metricas', 'g_state', auth);
+    }
+
+    if (url.pathname === '/google/callback') {
+      const { nonce, ret } = readState(req, 'g_state');
+      const back = frag => new Response(null, { status: 302, headers: { Location: ret.split('#')[0] + '#metricas/' + frag, 'Set-Cookie': 'g_state=; Path=/; Max-Age=0' } });
+      if (url.searchParams.get('error')) return back('ga_err=' + encodeURIComponent(url.searchParams.get('error') === 'access_denied' ? 'Permissão não concedida.' : url.searchParams.get('error')));
+      if (!nonce || url.searchParams.get('state') !== nonce) return back('ga_err=' + encodeURIComponent('Sessão de login expirada. Tente de novo.'));
+      const r = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'authorization_code', code: url.searchParams.get('code'), redirect_uri: self + '/google/callback', client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!j.access_token) return back('ga_err=' + encodeURIComponent(j.error_description || 'Falha ao obter o token'));
+      if (!(j.scope || '').includes(GA_SCOPE)) return back('ga_err=' + encodeURIComponent('Marque a permissão de leitura do Google Analytics para continuar.'));
+      const rt = j.refresh_token ? await seal(env, j.refresh_token) : '';
+      return back('ga=' + encodeURIComponent(j.access_token) + '&gexp=' + (j.expires_in || 3600) + '&grt=' + encodeURIComponent(rt));
+    }
+
+    if (url.pathname === '/google/refresh' && req.method === 'POST') {
+      if (origin !== APP_ORIGIN) return new Response('origem não permitida', { status: 403 });
+      const { rt } = await req.json().catch(() => ({}));
+      let refresh;
+      try { refresh = await unseal(env, rt); } catch (e) { return json({ error: 'renovação inválida' }, origin, 401); }
+      const r = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refresh, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!j.access_token) return json({ error: j.error || 'falha' }, origin, 401);
+      return json({ access_token: j.access_token, expires_in: j.expires_in || 3600 }, origin);
     }
 
     if (url.pathname.startsWith('/api/')) {

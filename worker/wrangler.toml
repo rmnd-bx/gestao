@@ -5,3 +5,5 @@ workers_dev = true
 
 [vars]
 LI_CLIENT_ID = "77zq70yreohm58"
+META_APP_ID = "1135755842699032"
+GOOGLE_CLIENT_ID = "38618600134-qija4viroem4t09pta5navaea1kqc0fq.apps.googleusercontent.com"
