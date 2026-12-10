@@ -531,7 +531,7 @@ function adView(){
     h('p',{class:'mt-fine'},'Fonte: Meta Ads · '+(acct?acct.name+' · ':'')+fmtDay(d.R.cur.startDate)+' a '+fmtDay(d.R.cur.endDate)+', comparado com '+fmtDay(d.R.prev.startDate)+' a '+fmtDay(d.R.prev.endDate)+' · CTR e CPC consideram cliques no link · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))];
 }
 /* ---------- LinkedIn (Community Management API, via ponte na Cloudflare) ---------- */
-const LI={proxy:window.LI_PROXY||'',orgName:/remind/i};   // proxy: endereço do Worker (worker/linkedin-proxy.js)
+const LI={proxy:window.LI_PROXY||'https://remind-linkedin.polished-shape-15df.workers.dev',orgName:/remind/i};   // proxy: endereço do Worker (worker/linkedin-proxy.js)
 const LIKEY='remind-li-token';
 const LI_SERIES=[{id:'impressions',name:'Impressões'},{id:'followers',name:'Novos seguidores'},{id:'views',name:'Visitas à página'}];
 const li={token:null,org:null,cache:{},loading:false,err:''};
