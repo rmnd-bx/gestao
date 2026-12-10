@@ -141,6 +141,7 @@ function tabs(list,cur,onPick,label){
 }
 function delta(c,p,fmt,invert){
   if(!(p>0)) return h('span',{class:'mt-delta flat'},c>0?'novo no período':'—');
+  if(invert&&!(c>0)) return h('span',{class:'mt-delta flat'},'—');
   const v=(c-p)/p, up=v>=0, good=invert?!up:up;
   if(Math.abs(v)<0.005) return h('span',{class:'mt-delta flat'},'= igual ao período anterior');
   return h('span',{class:'mt-delta '+(good?'up':'down'),title:'Período anterior: '+(fmt||num)(p)},
@@ -510,9 +511,9 @@ function adView(){
       kpi('Alcance',c.reach,p.reach,num,'Pessoas únicas que viram os anúncios'),
       kpi('Impressões',c.impressions,p.impressions,num),
       kpi('Cliques no link',c.clicks,p.clicks,num),
-      kpi('Custo por clique',c.cpc,p.cpc,money,'Investido ÷ cliques no link',true),
+      kpi('Custo por clique',c.cpc,p.cpc,v=>v>0?money(v):'—','Investido ÷ cliques no link',true),
       kpi('Leads',c.leads,p.leads,num,'Cadastros (formulário da Meta ou pixel no site)'),
-      kpi('Custo por lead',c.cpl,p.cpl,money,'Investido ÷ leads',true)),
+      kpi('Custo por lead',c.cpl,p.cpl,v=>v>0?money(v):'—','Investido ÷ leads',true)),
     h('section',{class:'mt-panel wide'},
       h('div',{class:'mt-panel-head'},h('h3',{class:'mt-panel-title'},AD_SERIES[idx].name+' por dia'),
         tabs(AD_SERIES,AD_SERIES[idx].id,id=>{ pref.adSeries=id; savePref(); render(); },'Métrica do gráfico')),
