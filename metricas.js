@@ -26,8 +26,10 @@ try{ Object.assign(pref,JSON.parse(localStorage.getItem(PKEY)||'{}')); }catch(e)
 const savePref=()=>{ try{ localStorage.setItem(PKEY,JSON.stringify(pref)); }catch(e){} };
 
 let token=null;
-try{ const t=JSON.parse(localStorage.getItem(TKEY)||'null'); if(t&&t.exp>Date.now()+60000) token=t; }catch(e){}
-let cache={}, loading=false, err='', tokenClient=null, gisLoad=null, active=false;
+try{ const t=JSON.parse(localStorage.getItem(TKEY)||'null'); if(t&&(t.rt||t.exp>Date.now()+60000)) token=t; }catch(e){}
+// Ponte na Cloudflare (worker/linkedin-proxy.js): guarda os segredos e renova os acessos.
+const BRIDGE=window.LI_PROXY||'https://remind-linkedin.polished-shape-15df.workers.dev';
+let cache={}, loading=false, err='', active=false;
 
 const root=()=>document.getElementById('mt-root');
 const note=t=>{ const n=document.getElementById('mt-note'); if(n) n.textContent=t||''; };
@@ -53,44 +55,48 @@ const pct=v=>(+v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
 const dur=s=>{ s=Math.round(+s||0); const m=Math.floor(s/60); return m+'min '+pad(s%60)+'s'; };
 
 /* ---------- Google: login e API ---------- */
-function loadGis(){
-  if(window.google&&google.accounts&&google.accounts.oauth2) return Promise.resolve();
-  if(gisLoad) return gisLoad;
-  gisLoad=new Promise((res,rej)=>{
-    const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; s.async=true;
-    s.onload=()=>res(); s.onerror=()=>{ gisLoad=null; rej(new Error('gis')); };
-    document.head.appendChild(s);
-  });
-  return gisLoad;
+// Login do Google pela ponte: volta com acesso + renovação (cifrada), então não precisa reconectar.
+function connect(){ location.href=BRIDGE+'/google/login?return='+encodeURIComponent(location.origin+location.pathname+'#metricas'); }
+function gaFromRoute(sub){
+  if(!sub||!/^ga(_err)?=/.test(sub)) return false;
+  const q=new URLSearchParams(sub);
+  if(q.get('ga')){ token={access:q.get('ga'),exp:Date.now()+(+q.get('gexp')||3600)*1000,rt:q.get('grt')||''}; err=''; cache={}; try{ localStorage.setItem(TKEY,JSON.stringify(token)); }catch(e){} }
+  else err=q.get('ga_err')||'Login não concluído.';
+  pref.ch='site'; savePref();
+  history.replaceState(null,'','#metricas');
+  return true;
 }
-async function connect(){
-  try{ await loadGis(); }catch(e){ toast('Não foi possível abrir o login do Google'); return; }
-  if(!tokenClient) tokenClient=google.accounts.oauth2.initTokenClient({
-    client_id:GA.clientId, scope:GA.scope,
-    callback:r=>{
-      if(!r||r.error||!r.access_token){ err=r&&r.error==='access_denied'?'Permissão não concedida.':'Não foi possível conectar.'; render(); return; }
-      if(!google.accounts.oauth2.hasGrantedAllScopes(r,GA.scope)){ err='Marque a permissão de leitura do Google Analytics para continuar.'; render(); return; }
-      token={access:r.access_token,exp:Date.now()+(+r.expires_in||3600)*1000};
+let gaRefreshing=null;
+// Garante um acesso válido: renova pela ponte quando venceu.
+async function gaFresh(){
+  if(token&&token.exp>Date.now()+60000) return true;
+  if(!token||!token.rt) return false;
+  if(!gaRefreshing) gaRefreshing=(async()=>{
+    try{
+      const r=await fetch(BRIDGE+'/google/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rt:token.rt})});
+      const j=await r.json().catch(()=>({}));
+      if(!j.access_token){ if(r.status===401){ token=null; try{ localStorage.removeItem(TKEY); }catch(e){} } return false; }
+      token={...token,access:j.access_token,exp:Date.now()+(+j.expires_in||3600)*1000};
       try{ localStorage.setItem(TKEY,JSON.stringify(token)); }catch(e){}
-      err=''; cache={}; load();
-    },
-    error_callback:e=>{ if(e&&e.type==='popup_closed') return; err='Não foi possível abrir o login do Google.'; render(); }
-  });
-  tokenClient.requestAccessToken({prompt:token?'':'select_account'});
+      return true;
+    }catch(e){ return false; }
+    finally{ gaRefreshing=null; }
+  })();
+  return gaRefreshing;
 }
 function disconnect(){
-  if(token&&window.google&&google.accounts) try{ google.accounts.oauth2.revoke(token.access,()=>{}); }catch(e){}
   token=null; cache={}; try{ localStorage.removeItem(TKEY); }catch(e){}
   render();
 }
-const tokenOk=()=>token&&token.exp>Date.now()+30000;
+const tokenOk=()=>!!token&&(!!token.rt||token.exp>Date.now()+30000);
 
-async function batch(requests){
+async function batch(requests,retry){
+  if(!(await gaFresh())){ token=null; throw new Error('expirou'); }
   const r=await fetch('https://analyticsdata.googleapis.com/v1beta/properties/'+GA.property+':batchRunReports',{
     method:'POST',headers:{'Authorization':'Bearer '+token.access,'Content-Type':'application/json'},
     body:JSON.stringify({requests})
   });
-  if(r.status===401){ token=null; try{ localStorage.removeItem(TKEY); }catch(e){} throw new Error('expirou'); }
+  if(r.status===401){ if(!retry&&token&&token.rt){ token.exp=0; return batch(requests,true); } token=null; try{ localStorage.removeItem(TKEY); }catch(e){} throw new Error('expirou'); }
   if(r.status===403) throw new Error('sem-acesso');
   if(!r.ok) throw new Error('api '+r.status);
   return (await r.json()).reports||[];
@@ -226,7 +232,7 @@ function connectCard(){
   return h('section',{class:'mt-connect'},
     h('div',{class:'mt-connect-ico',html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>'}),
     h('h2',null,'Conectar o Google Analytics'),
-    h('p',null,'Entre com a conta Google que administra o Analytics do rmnd.com.br e autorize a leitura. A conexão fica salva neste navegador por cerca de 1 hora; depois é só clicar em Reconectar.'),
+    h('p',null,'Entre com a conta Google que administra o Analytics do rmnd.com.br e autorize a leitura. A conexão fica salva neste navegador e se renova sozinha.'),
     err?h('p',{class:'mt-err'},err):null,
     h('button',{type:'button',class:'btn btn-primary',onclick:connect},token?'Reconectar':'Conectar Google Analytics'),
     h('p',{class:'mt-fine'},'Se aparecer o aviso "O Google não verificou este app", clique em Avançado → Acessar. É o próprio sistema da REMIND pedindo só leitura.'));
@@ -287,7 +293,17 @@ function loadFb(){
   });
   return ig.sdk;
 }
-function igSave(a){ ig.token={access:a.accessToken,exp:Date.now()+(+a.expiresIn||3600)*1000}; try{ localStorage.setItem(IGKEY,JSON.stringify(ig.token)); }catch(e){} }
+function igStore(){ try{ localStorage.setItem(IGKEY,JSON.stringify(ig.token)); }catch(e){} }
+function igSave(a){ ig.token={access:a.accessToken,exp:Date.now()+(+a.expiresIn||3600)*1000}; igStore(); igLong(); }
+// O login da Meta no navegador dura 1–2 h; a ponte troca por um acesso de 60 dias.
+async function igLong(){
+  if(!ig.token||ig.token.long) return;
+  try{
+    const r=await fetch(BRIDGE+'/meta/exchange',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:ig.token.access})});
+    const j=await r.json().catch(()=>({}));
+    if(j.access_token){ ig.token={access:j.access_token,exp:Date.now()+(+j.expires_in||5184000)*1000,long:true}; igStore(); }
+  }catch(e){}
+}
 function igConnect(){
   const go=()=>FB.login(r=>{
     if(r&&r.authResponse&&r.authResponse.accessToken){ igSave(r.authResponse); ig.err=''; ad.err=''; ig.acct=null; ig.cache={}; ad.accts=null; ad.cache={}; autoLoad(); }
@@ -698,7 +714,7 @@ function render(){
 A.onLeave.push(()=>{ active=false; });
 function onRoute(v,sub){
   if(v!=='metricas'){ active=false; return; }
-  liFromRoute(sub);
+  liFromRoute(sub)||gaFromRoute(sub);
   active=true; render(); autoLoad();
 }
 function autoLoad(){
@@ -708,5 +724,6 @@ function autoLoad(){
   if(pref.ch==='linkedin'&&liOk()&&LI.proxy&&!li.cache[pref.liPeriod]&&!li.loading) liLoad();
 }
 A.onRoute.push(onRoute);
+igLong();   // acesso da Meta salvo antes da mudança: troca pelo de 60 dias
 if(A.route) onRoute(A.route.view,A.route.sub);   // sistema aberto direto em #metricas
 })();
