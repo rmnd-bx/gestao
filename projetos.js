@@ -106,7 +106,7 @@ function timeline(p,opt){
   const all=[]; st.forEach(s=>{ all.push(s); (s.sub||[]).forEach(x=>all.push(x)); });
   const dated=all.filter(s=>s.ini&&s.fim);
   const a=[p.inicio,...dated.map(s=>s.ini)].filter(Boolean).sort()[0];
-  const b=endOf(p);
+  const b=[endOf(p),...all.map(s=>s.fin)].filter(Boolean).sort().pop();
   if(!dated.length||!a||!b||b<a) return h('p',{class:'pj-muted'},'Defina as datas das etapas para ver o cronograma.');
   const D=diffDays(a,b)+1;
   const pc=n=>(n/D*100).toFixed(4)+'%';
@@ -158,8 +158,13 @@ function timeline(p,opt){
     if(s.ini&&s.fim){
       const b_=h('span',{class:'tl-bar '+state,style:'left:'+pc(Math.max(0,diffDays(a,s.ini)))+';width:'+pc(diffDays(s.ini,s.fim)+1),
           title:num+'. '+s.nome+' · '+fmtDate(s.ini)+' a '+fmtDate(s.fim)+' · '+STATE_L[state]+(ed&&opt.onDates?' · Arraste para mover; puxe as pontas para mudar início/fim':'')});
-      const l_=h('span',{class:'tl-dates',style:'left:'+pc(diffDays(a,s.fim)+1)},fmtShort(s.ini)+' → '+fmtShort(s.fim));
-      dragBar(b_,l_,s,onDates); bar=[b_,l_];
+      // Finalização depois do prazo estimado: trecho listrado do prazo até a finalização.
+      const over=s.fin&&s.fin>s.fim;
+      const x_=over?h('span',{class:'tl-ext '+state,style:'left:'+pc(diffDays(a,s.fim)+1)+';width:'+pc(diffDays(s.fim,s.fin)),
+          title:num+'. '+s.nome+' · prazo estimado '+fmtDate(s.fim)+' · finalização '+fmtDate(s.fin)+' ('+diffDays(s.fim,s.fin)+(diffDays(s.fim,s.fin)===1?' dia':' dias')+' além do prazo)'}):null;
+      const endD=over?s.fin:s.fim;
+      const l_=h('span',{class:'tl-dates',style:'left:'+pc(diffDays(a,endD)+1)},fmtShort(s.ini)+' → '+fmtShort(s.fim)+(s.fin&&s.fin!==s.fim?' · finalização '+fmtShort(s.fin):''));
+      dragBar(b_,l_,s,onDates); bar=[b_,x_,l_];
     }
     return h('div',{class:'tl-row'+(isSub?' sub':'')+(s.done?' done':'')},
       h(ed?'label':'div',{class:'tl-lab'},box,h('span',{class:'tl-n'},num),h('span',{class:'tl-nm'},s.nome)),
@@ -189,6 +194,7 @@ function timeline(p,opt){
   });
   return h('div',{class:'tl-wrap'},scroller,
     h('div',{class:'legend tl-legend'},['done','now','late','next'].map(k=>h('span',null,h('i',{class:'tl-k '+k}),STATE_L[k])),
+      all.some(s=>s.fin&&s.fim&&s.fin>s.fim)?h('span',null,h('i',{class:'tl-k ext'}),'Do prazo estimado até a finalização'):null,
       Object.keys(rec).length?h('span',null,h('i',{class:'tl-k rec'}),'Recesso/feriado'):null));
 }
 
@@ -538,8 +544,8 @@ function saveLocal(){ try{ localStorage.setItem(LKEY,JSON.stringify({P,cfg})); }
 // O que vai para a página do cliente: só o necessário para ela.
 function mirrorOf(p){
   return {cliente:p.cliente||'',nome:p.nome||'',inicio:p.inicio||'',fim:endOf(p),
-    etapas:(p.etapas||[]).map(s=>({id:s.id,nome:s.nome||'',ini:s.ini||'',fim:s.fim||'',done:!!s.done,
-      sub:(s.sub||[]).map(x=>({id:x.id,nome:x.nome||'',ini:x.ini||'',fim:x.fim||'',done:!!x.done}))})),
+    etapas:(p.etapas||[]).map(s=>({id:s.id,nome:s.nome||'',ini:s.ini||'',fim:s.fim||'',fin:s.fin||'',done:!!s.done,
+      sub:(s.sub||[]).map(x=>({id:x.id,nome:x.nome||'',ini:x.ini||'',fim:x.fim||'',fin:x.fin||'',done:!!x.done}))})),
     links:{miro:p.links?.miro||'',proposta:p.links?.proposta||'',contrato:p.links?.contrato||'',grupo:p.links?.grupo||''},
     kickoff:(Array.isArray(p.kickoff)?p.kickoff:[]).map(k=>({id:k.id,text:k.text||'',done:!!k.done,
       sub:(Array.isArray(k.sub)?k.sub:[]).map(y=>({id:y.id,text:y.text||'',done:!!y.done}))})),
@@ -895,22 +901,24 @@ function renderM(fresh){
   }else if(M.type==='etapas'){
     title=h('h2',{class:'m-title as-text',id:'pm-t'},'Etapas do projeto');
     const rows=h('div',{class:'pj-erows'},
-      d.rows.length?h('div',{class:'pj-erow head'},h('span'),h('span',null,'Etapa'),h('span',null,'Início'),h('span',null,'Fim'),h('span')):null,
+      d.rows.length?h('div',{class:'pj-erow head'},h('span'),h('span',null,'Etapa'),h('span',null,'Início'),h('span',null,'Prazo estimado'),h('span',null,'Finalização'),h('span')):null,
       d.rows.flatMap((s,i)=>{
         const nm=h('input',{class:'input nm-in',value:s.nome,placeholder:'Nome da etapa','aria-label':'Nome da etapa '+(i+1)}); nm.addEventListener('input',()=>{ s.nome=nm.value; });
         const a=h('input',{class:'input',type:'date',value:s.ini||'','aria-label':'Início da etapa '+(i+1)}); a.addEventListener('input',()=>{ s.ini=a.value; });
-        const b=h('input',{class:'input',type:'date',value:s.fim||'','aria-label':'Fim da etapa '+(i+1)}); b.addEventListener('input',()=>{ s.fim=b.value; });
+        const b=h('input',{class:'input',type:'date',value:s.fim||'','aria-label':'Prazo estimado da etapa '+(i+1)}); b.addEventListener('input',()=>{ s.fim=b.value; });
+        const c=h('input',{class:'input',type:'date',value:s.fin||'','aria-label':'Finalização da etapa '+(i+1)}); c.addEventListener('input',()=>{ s.fin=c.value; });
         const subs=s.sub||(s.sub=[]);
         const subRows=subs.map((x,j)=>{
           const sn=h('input',{class:'input nm-in',value:x.nome||'',placeholder:'Nome da subetapa','aria-label':'Nome da subetapa '+(i+1)+'.'+(j+1)}); sn.addEventListener('input',()=>{ x.nome=sn.value; });
           const sa=h('input',{class:'input',type:'date',value:x.ini||'','aria-label':'Início da subetapa '+(i+1)+'.'+(j+1)}); sa.addEventListener('input',()=>{ x.ini=sa.value; });
-          const sb=h('input',{class:'input',type:'date',value:x.fim||'','aria-label':'Fim da subetapa '+(i+1)+'.'+(j+1)}); sb.addEventListener('input',()=>{ x.fim=sb.value; });
-          return h('div',{class:'pj-erow sub'},h('span',{class:'pj-erow-n'},(i+1)+'.'+(j+1)),sn,sa,sb,h('div',{class:'pj-erow-act'},
+          const sb=h('input',{class:'input',type:'date',value:x.fim||'','aria-label':'Prazo estimado da subetapa '+(i+1)+'.'+(j+1)}); sb.addEventListener('input',()=>{ x.fim=sb.value; });
+          const sc=h('input',{class:'input',type:'date',value:x.fin||'','aria-label':'Finalização da subetapa '+(i+1)+'.'+(j+1)}); sc.addEventListener('input',()=>{ x.fin=sc.value; });
+          return h('div',{class:'pj-erow sub'},h('span',{class:'pj-erow-n'},(i+1)+'.'+(j+1)),sn,sa,sb,sc,h('div',{class:'pj-erow-act'},
             h('button',{type:'button',class:'icon-btn','aria-label':'Remover subetapa '+(i+1)+'.'+(j+1),title:'Remover',html:IC.x,onclick:()=>{ subs.splice(j,1); renderM(); }})));
         });
         const addSub=()=>{ subs.push({id:'s'+newId().slice(1),nome:'',ini:s.ini||'',fim:s.fim||'',done:false}); renderM();
           const ins=document.querySelectorAll('.pj-erow[data-i="'+i+'"] ~ .pj-erow.sub .nm-in'); const el=ins[subs.length-1]; if(el) el.focus(); };
-        return [h('div',{class:'pj-erow','data-i':i},stageGrip(d,i),nm,a,b,h('div',{class:'pj-erow-act'},
+        return [h('div',{class:'pj-erow','data-i':i},stageGrip(d,i),nm,a,b,c,h('div',{class:'pj-erow-act'},
           h('button',{type:'button',class:'icon-btn','aria-label':'Adicionar subetapa à etapa '+(i+1),title:'Adicionar subetapa',html:IC.plus,onclick:addSub}),
           h('button',{type:'button',class:'icon-btn','aria-label':'Remover etapa',title:'Remover',html:IC.x,onclick:()=>{ if(subs.length&&!confirm('Remover a etapa e as subetapas dela?')) return; d.rows.splice(i,1); renderM(); }}))),
           ...subRows];
@@ -1207,10 +1215,12 @@ function saveInfo(){
 }
 function saveStages(){
   const p=P[M.id]; if(!p){ closeM(); return; }
-  const clean=x=>({id:x.id,nome:(x.nome||'').trim(),ini:x.ini||'',fim:x.fim||'',done:!!x.done,doneAt:x.doneAt||null});
+  const clean=x=>({id:x.id,nome:(x.nome||'').trim(),ini:x.ini||'',fim:x.fim||'',fin:x.fin||'',done:!!x.done,doneAt:x.doneAt||null});
   const rows=M.draft.rows.map(s=>({...clean(s),sub:(s.sub||[]).map(clean).filter(x=>x.nome)})).filter(s=>s.nome);
   const bad=x=>x.ini&&x.fim&&x.fim<x.ini;
   if(rows.some(s=>bad(s)||s.sub.some(bad))){ toast('Alguma etapa ou subetapa termina antes de começar'); return; }
+  const badF=x=>x.ini&&x.fin&&x.fin<x.ini;
+  if(rows.some(s=>badF(s)||s.sub.some(badF))){ toast('Alguma finalização está antes do início da etapa'); return; }
   const recessos=(M.draft.recessos||[]).filter(r=>r.ini).map(r=>({id:r.id||('r'+newId().slice(1)),ini:r.ini,fim:r.fim&&r.fim>=r.ini?r.fim:r.ini,nome:(r.nome||'').trim()}))
     .sort((x,y)=>x.ini<y.ini?-1:1);
   const next={...p,etapas:rows,recessos};
