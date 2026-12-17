@@ -38,7 +38,8 @@ function instaUrl(v){ v=String(v||'').trim(); if(!v) return ''; if(/^@?[\w.]+$/.
 const EMAILS=['contato@rmnd.com.br','vick@rmnd.com.br','dan@rmnd.com.br'];
 const DEFAULT_CFG={whatsapp:'',waVick:'',waDan:'',site:'https://rmnd.com.br',biblioteca:'',insta:'',linkedin:'https://www.linkedin.com/company/remindbx/',playlist:''};
 const STATE_L={done:'Concluída',now:'Em andamento',late:'Atrasada',next:'A fazer'};
-function stageState(s,today){ if(s.done) return 'done'; if(s.fim&&s.fim<today) return 'late'; if(s.ini&&s.ini<=today) return 'now'; return 'next'; }
+// Atrasada só depois da Finalização; sem Finalização, vale o Prazo estimado.
+function stageState(s,today){ if(s.done) return 'done'; const lim=s.fin||s.fim; if(lim&&lim<today) return 'late'; if(s.ini&&s.ini<=today) return 'now'; return 'next'; }
 // Final estimado = último dia do último item do cronograma (etapas e subetapas); sem datas, vale o informado.
 const stagesEnd=p=>(p.etapas||[]).flatMap(s=>[s.fim,...(s.sub||[]).map(x=>x.fim)]).filter(Boolean).sort().pop()||'';
 const endOf=p=>stagesEnd(p)||p.fim||'';
