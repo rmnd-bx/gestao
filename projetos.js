@@ -294,7 +294,9 @@ function page(p,cfg,opt){
   // Tarefas do cliente (kickoff): checklist numerado, cada tarefa pode ter subtarefas.
   const kick=Array.isArray(p.kickoff)?p.kickoff:[];
   let kickSec=null;
-  if(kick.length||ed){
+  // Tudo feito (tarefas e subtarefas): some da página do cliente, mas continua no sistema.
+  const kickAll=kick.length>0&&kick.every(k=>k.done&&(Array.isArray(k.sub)?k.sub:[]).every(y=>y.done));
+  if(ed||(kick.length&&!kickAll)){
     const kd=kick.filter(k=>k.done).length;
     const save=next=>opt.onKickoff&&opt.onKickoff(next);
     const kid=()=>'k'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -423,7 +425,8 @@ function page(p,cfg,opt){
         h('button',{type:'button',class:'btn',onclick:push},h('span',{html:IC.plus,style:'display:flex'}),'Adicionar'));
     }
     kickSec=h('section',{class:'pj-group'},
-      h('div',{class:'pj-group-head'},h('h3',null,'Tarefas '+(p.cliente||'do cliente')),kick.length?h('span',{class:'pj-kick-count'},kd+' de '+kick.length+' feitas'):null),
+      h('div',{class:'pj-group-head'},h('h3',null,'Tarefas '+(p.cliente||'do cliente')),kick.length?h('span',{class:'pj-kick-count'},kd+' de '+kick.length+' feitas'):null,
+        kickAll?h('span',{class:'pj-tag off',title:'Todas as tarefas foram feitas: esta seção não aparece mais na página do cliente'},'Oculto na página do cliente'):null),
       h('div',{class:'pj-board pj-kick'},
         kick.length?h('ol',{class:'pj-kick-list'},items):h('p',{class:'pj-muted'},'Nenhuma tarefa ainda. Liste aqui o que o cliente precisa fazer para o projeto começar.'),
         add));

@@ -4,6 +4,7 @@
 .pj-tag{display:inline-flex;align-items:center;font-size:10.5px;font-weight:700;border-radius:5px;padding:3px 8px;white-space:nowrap;flex:none}
 .pj-tag.late{color:var(--danger);background:rgba(240,82,95,.14)}
 .pj-tag.now{color:var(--c-backlog);background:rgba(47,143,220,.14)}
+.pj-tag.off{color:var(--muted);background:rgba(255,255,255,.06)}
 
 /* Anel de progresso */
 .pj-ring{position:relative;flex:none;width:124px;height:124px}
