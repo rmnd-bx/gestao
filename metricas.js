@@ -186,7 +186,8 @@ function lineChart(daily,idx,label,ser){
     box.querySelectorAll('svg').forEach(s=>s.remove());
     const W=Math.max(320,box.clientWidth||800), H=240, L=44, Rr=12, T=12, B=28;
     const vals=daily.map(d=>d.v[idx]); const maxV=Math.max(...vals,0);
-    const step=niceStep(maxV/4), top=Math.max(step*4,step*Math.ceil(maxV/step))||4;
+    let step=niceStep(maxV/4); if(step<1&&vals.every(v=>Number.isInteger(v))) step=1;   // contagens: sem 0,5 repetido no eixo
+    const top=Math.max(step*4,step*Math.ceil(maxV/step))||4;
     const x=i=>L+(daily.length<2?0:(W-L-Rr)*i/(daily.length-1)), y=v=>T+(H-T-B)*(1-v/top);
     const NS='http://www.w3.org/2000/svg', el=(t,a)=>{ const e=document.createElementNS(NS,t); for(const k in a) e.setAttribute(k,a[k]); return e; };
     const svg=el('svg',{viewBox:'0 0 '+W+' '+H,width:W,height:H,role:'img','aria-label':label+' por dia'});
