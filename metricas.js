@@ -679,7 +679,6 @@ async function liApi(path,query,finder){
 }
 const urnQ=u=>encodeURIComponent(u);
 const tiDay=(a,b)=>'timeIntervals=(timeRange:(start:'+a+',end:'+b+'),timeGranularityType:DAY)';
-const tiAll=(a,b)=>'timeIntervals.timeGranularityType=ALL&timeIntervals.timeRange.start='+a+'&timeIntervals.timeRange.end='+b;
 const msOf=s=>new Date(s+'T00:00').getTime();
 async function liLoad(){
   if(!liOk()||!LI.proxy){ render(); return; }
@@ -699,20 +698,20 @@ async function liLoad(){
     const a=msOf(R.cur.startDate), b=msOf(ymd(addDays(new Date(R.cur.endDate+'T00:00'),1))), pa=msOf(R.prev.startDate);
     const ent='organizationalEntity='+urnQ(o.urn);
     const settle=p=>p.then(v=>v,()=>null);
-    const [net,shDay,shCur,shPrev,flDay,flPrev,pgDay,pgPrev,posts]=await Promise.all([
+    const [net,shDay,shPrev,flDay,flPrev,pgDay,pgPrev,posts]=await Promise.all([
       settle(liApi('networkSizes/'+urnQ(o.urn),'edgeType=COMPANY_FOLLOWED_BY_MEMBER')),
       settle(liApi('organizationalEntityShareStatistics','q=organizationalEntity&'+ent+'&'+tiDay(a,b))),
-      settle(liApi('organizationalEntityShareStatistics','q=organizationalEntity&'+ent+'&'+tiAll(a,b))),
-      settle(liApi('organizationalEntityShareStatistics','q=organizationalEntity&'+ent+'&'+tiAll(pa,a))),
+      settle(liApi('organizationalEntityShareStatistics','q=organizationalEntity&'+ent+'&'+tiDay(pa,a))),
       settle(liApi('organizationalEntityFollowerStatistics','q=organizationalEntity&'+ent+'&'+tiDay(a,b))),
       settle(liApi('organizationalEntityFollowerStatistics','q=organizationalEntity&'+ent+'&'+tiDay(pa,a))),
       settle(liApi('organizationPageStatistics','q=organization&organization='+urnQ(o.urn)+'&'+tiDay(a,b))),
       settle(liApi('organizationPageStatistics','q=organization&organization='+urnQ(o.urn)+'&'+tiDay(pa,a))),
       settle(liApi('posts','q=author&author='+urnQ(o.urn)+'&count=30&sortBy=CREATED',true))
     ]);
-    if(!shCur&&!flDay&&!net) throw new Error('sem-acesso');
+    if(!shDay&&!flDay&&!net) throw new Error('sem-acesso');
     const sum=(els,f)=>(els&&els.elements||[]).reduce((s,x)=>s+(+f(x)||0),0);
-    const st=x=>x&&x.elements&&x.elements[0]&&x.elements[0].totalShareStatistics||{};
+    // A API só dá totais do período somando os dias (granularidade ALL não é aceita).
+    const st=x=>{ const o={}; (x&&x.elements||[]).forEach(e=>{ const t=e.totalShareStatistics||{}; for(const k in t) o[k]=(o[k]||0)+(+t[k]||0); }); o.engagement=o.impressionCount?((o.clickCount||0)+(o.likeCount||0)+(o.commentCount||0)+(o.shareCount||0))/o.impressionCount:0; return o; };
     const gain=x=>(x.followerGains?(+x.followerGains.organicFollowerGain||0)+(+x.followerGains.paidFollowerGain||0):0);
     const pv=x=>x.totalPageStatistics&&x.totalPageStatistics.views&&x.totalPageStatistics.views.allPageViews?x.totalPageStatistics.views.allPageViews.pageViews:0;
     const byDay={}, put=(t,k,v)=>{ const d=ymd(new Date(t)); (byDay[d]=byDay[d]||[0,0,0])[k]+=+v||0; };
@@ -720,7 +719,7 @@ async function liLoad(){
     (flDay&&flDay.elements||[]).forEach(x=>put(x.timeRange.start,1,gain(x)));
     (pgDay&&pgDay.elements||[]).forEach(x=>put(x.timeRange.start,2,pv(x)));
     const daily=[]; for(let d=new Date(R.cur.startDate+'T00:00');ymd(d)<=R.cur.endDate;d=addDays(d,1)){ const k=ymd(d); daily.push({date:k,v:byDay[k]||[0,0,0]}); }
-    const c=st(shCur), p=st(shPrev);
+    const c=st(shDay), p=st(shPrev);
     const tot=x=>({impressions:+x.impressionCount||0,unique:+x.uniqueImpressionsCount||0,clicks:+x.clickCount||0,likes:+x.likeCount||0,comments:+x.commentCount||0,shares:+x.shareCount||0,engagement:+x.engagement||0});
     const cur=tot(c), prev=tot(p);
     cur.followers=sum(flDay,gain); prev.followers=sum(flPrev,gain);

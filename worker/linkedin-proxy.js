@@ -23,7 +23,10 @@
  */
 const APP_ORIGIN = 'https://gestao.rmnd.com.br';
 const SCOPES = 'r_organization_social rw_organization_admin r_organization_followers';
-const LI_VERSION = '202511';
+// Versão da API do LinkedIn: cada uma vale ~1 ano. Começa no mês atual e volta mês a mês até achar uma ativa.
+let liVersion = null;
+const ym = (d) => d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, '0');
+const badVersion = async (r) => (r.status === 426 || r.status === 400) && /version/i.test(await r.clone().text().catch(() => ''));
 
 const cors = origin => ({
   'Access-Control-Allow-Origin': origin === APP_ORIGIN ? APP_ORIGIN : 'null',
@@ -105,7 +108,7 @@ export default {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
           grant_type: 'authorization_code', code: url.searchParams.get('code'),
-          redirect_uri: self + '/callback', client_id: env.LI_CLIENT_ID, client_secret: env.LI_CLIENT_SECRET
+          redirect_uri: self + '/callback', client_id: env.LI_CLIENT_ID, client_secret: (env.LI_CLIENT_SECRET || '').trim()
         })
       });
       const j = await r.json().catch(() => ({}));
@@ -169,9 +172,18 @@ export default {
       if (!authz.startsWith('Bearer ')) return new Response('sem token', { status: 401, headers: cors(origin) });
       const path = url.pathname.slice(5);
       if (!/^[A-Za-z0-9/_:%.\-]+$/.test(path)) return new Response('caminho inválido', { status: 400, headers: cors(origin) });
-      const headers = { Authorization: authz, 'LinkedIn-Version': LI_VERSION, 'X-Restli-Protocol-Version': '2.0.0' };
+      const headers = { Authorization: authz, 'X-Restli-Protocol-Version': '2.0.0' };
       const m = req.headers.get('X-RestLi-Method'); if (m) headers['X-RestLi-Method'] = m;
-      const r = await fetch('https://api.linkedin.com/rest/' + path + url.search, { headers });
+      const call = (v) => fetch('https://api.linkedin.com/rest/' + path + url.search, { headers: { ...headers, 'LinkedIn-Version': v } });
+      let r = liVersion ? await call(liVersion) : null;
+      if (!r || await badVersion(r)) {
+        const d = new Date();
+        for (let i = 0; i < 14; i++) {
+          const v = ym(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)));
+          r = await call(v);
+          if (!(await badVersion(r))) { liVersion = v; break; }
+        }
+      }
       return new Response(r.body, { status: r.status, headers: { ...cors(origin), 'Content-Type': r.headers.get('Content-Type') || 'application/json' } });
     }
 
