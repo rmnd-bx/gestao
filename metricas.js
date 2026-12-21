@@ -14,6 +14,7 @@ const GA={
 const TKEY='remind-ga-token', PKEY='remind-metricas';
 const CHANNELS=[
   {id:'site',name:'Site'},
+  {id:'lp',name:'LP Livro'},
   {id:'ads',name:'Anúncios'},
   {id:'instagram',name:'Instagram'},
   {id:'linkedin',name:'LinkedIn'}
@@ -21,7 +22,7 @@ const CHANNELS=[
 const PERIODS=[{id:'7',name:'7 dias'},{id:'28',name:'28 dias'},{id:'90',name:'90 dias'},{id:'mes',name:'Este mês'}];
 const SERIES=[{id:'activeUsers',name:'Usuários'},{id:'sessions',name:'Sessões'},{id:'screenPageViews',name:'Visualizações'}];
 
-let pref={ch:'site',period:'28',series:'activeUsers',igPeriod:'28',igSeries:'reach',adPeriod:'28',adSeries:'spend',adAcct:'',liPeriod:'28',liSeries:'impressions'};
+let pref={ch:'site',period:'28',series:'activeUsers',igPeriod:'28',igSeries:'reach',adPeriod:'28',adSeries:'spend',adAcct:'',lpPeriod:'28',lpSeries:'activeUsers',liPeriod:'28',liSeries:'impressions'};
 try{ Object.assign(pref,JSON.parse(localStorage.getItem(PKEY)||'{}')); }catch(e){}
 const savePref=()=>{ try{ localStorage.setItem(PKEY,JSON.stringify(pref)); }catch(e){} };
 
@@ -85,7 +86,7 @@ async function gaFresh(){
   return gaRefreshing;
 }
 function disconnect(){
-  token=null; cache={}; try{ localStorage.removeItem(TKEY); }catch(e){}
+  token=null; cache={}; lp.cache={}; try{ localStorage.removeItem(TKEY); }catch(e){}
   render();
 }
 const tokenOk=()=>!!token&&(!!token.rt||token.exp>Date.now()+30000);
@@ -273,6 +274,110 @@ function siteView(){
       barList('Cidades',d.cities,num,{label:l=>l==='(not set)'?'Não identificada':l}),
       barList('Conversões por evento',d.events,num,{empty:'Nenhuma conversão no período. Para contar cliques no WhatsApp ou envios de formulário, marque esses eventos como "evento principal" no GA4.'})),
     h('p',{class:'mt-fine'},'Fonte: Google Analytics 4 · '+fmtDay(d.R.cur.startDate)+' a '+fmtDay(d.R.cur.endDate)+', comparado com '+fmtDay(d.R.prev.startDate)+' a '+fmtDay(d.R.prev.endDate)+' · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))];
+}
+/* ---------- LP do livro Branding & Vendas (mesmo GA4 do site, filtrado pelo endereço da página) ---------- */
+const LPG={path:'/livrobrandingevendas',url:'https://www.rmnd.com.br/livrobrandingevendas/',checkout:/seguro\.rmnd\.com\.br/i,wa:/wa\.me|whatsapp/i};
+const lp={cache:{},loading:false,err:''};
+const lpPage={filter:{fieldName:'pagePath',stringFilter:{matchType:'BEGINS_WITH',value:LPG.path}}};
+const lpEv=name=>({andGroup:{expressions:[lpPage,{filter:{fieldName:'eventName',stringFilter:{matchType:'EXACT',value:name}}}]}});
+async function lpLoad(){
+  if(!tokenOk()){ render(); return; }
+  const key=pref.lpPeriod;
+  lp.loading=true; lp.err=''; render();
+  const R=ranges(key);
+  const TOT=['activeUsers','newUsers','sessions','screenPageViews','engagementRate','userEngagementDuration'];
+  const f={dimensionFilter:lpPage};
+  try{
+    const [a,b]=await Promise.all([
+      batch([
+        {dateRanges:[{...R.cur,name:'cur'},{...R.prev,name:'prev'}],metrics:TOT.map(name=>({name})),...f},
+        {dateRanges:[R.cur],dimensions:[{name:'date'}],metrics:SERIES.map(s=>({name:s.id})),orderBys:[{dimension:{dimensionName:'date'}}],limit:400,...f},
+        top('sessionDefaultChannelGroup','activeUsers',R,10,f),
+        top('sessionSource','activeUsers',R,10,f),
+        top('sessionCampaignName','activeUsers',R,10,f)
+      ]),
+      batch([
+        {dateRanges:[{...R.cur,name:'cur'},{...R.prev,name:'prev'}],dimensions:[{name:'linkUrl'}],metrics:[{name:'eventCount'},{name:'activeUsers'}],dimensionFilter:lpEv('click'),limit:50},
+        {dateRanges:[{...R.cur,name:'cur'},{...R.prev,name:'prev'}],metrics:[{name:'activeUsers'}],dimensionFilter:lpEv('scroll')},
+        top('deviceCategory','activeUsers',R,5,f),
+        top('city','activeUsers',R,8,f),
+        top('pagePath','screenPageViews',R,5,f)
+      ])
+    ]);
+    const tot={cur:{},prev:{}};
+    rows(a[0]).forEach(r=>{ const k=r.d[0]==='prev'?'prev':'cur'; TOT.forEach((m,i)=>tot[k][m]=r.m[i]); });
+    const byDay={}; rows(a[1]).forEach(r=>{ byDay[r.d[0]]=r.m; });
+    const daily=[]; for(let d=new Date(R.cur.startDate+'T00:00');ymd(d)<=R.cur.endDate;d=addDays(d,1)){ const k=ymd(d); daily.push({date:k,v:byDay[k.replace(/-/g,'')]||[0,0,0]}); }
+    const list=rep=>rows(rep).map(r=>({label:r.d[0],value:r.m[0]}));
+    // Cliques de saída: checkout (seguro.rmnd.com.br) e WhatsApp, separados por período.
+    const clk={cur:{checkout:0,checkoutU:0,wa:0,waU:0},prev:{checkout:0,checkoutU:0,wa:0,waU:0}}, links={};
+    rows(b[0]).forEach(r=>{ const k=r.d[1]==='prev'?'prev':'cur', u=r.d[0]||'', t=LPG.checkout.test(u)?'checkout':LPG.wa.test(u)?'wa':null;
+      if(t){ clk[k][t]+=r.m[0]; clk[k][t+'U']+=r.m[1]; }
+      if(k==='cur') links[u]=(links[u]||0)+r.m[0]; });
+    const scroll={cur:0,prev:0}; rows(b[1]).forEach(r=>{ scroll[r.d[0]==='prev'?'prev':'cur']=r.m[0]; });
+    lp.cache[key]={at:new Date(),R,tot,daily,clk,scroll,
+      links:Object.entries(links).map(([label,value])=>({label,value})).sort((x,y)=>y.value-x.value).slice(0,10),
+      channels:list(a[2]),sources:list(a[3]),campaigns:list(a[4]).filter(x=>x.label&&x.label!=='(not set)'&&x.label!=='(direct)'&&x.label!=='(organic)'&&x.label!=='(referral)'),
+      devices:list(b[2]),cities:list(b[3]),paths:list(b[4])};
+  }catch(e){
+    lp.err=e.message==='expirou'?'':e.message==='sem-acesso'
+      ?'Essa conta Google não tem acesso ao Analytics do site. Desconecte na aba Site e entre com a conta que administra o Google Analytics.'
+      :'Não foi possível carregar os dados da LP. Tente atualizar.';
+  }
+  lp.loading=false;
+  if(pref.lpPeriod===key) render();
+}
+function lpLinkLabel(u){
+  if(LPG.checkout.test(u)) return 'Checkout (comprar o livro)';
+  if(LPG.wa.test(u)) return 'WhatsApp';
+  return u.replace(/^https?:\/\/(www\.)?/,'').replace(/\?.*$/,'').replace(/\/$/,'')||u;
+}
+function lpView(){
+  if(!tokenOk()) return [connectCard()];
+  const d=lp.cache[pref.lpPeriod];
+  const bar=h('div',{class:'mt-bar-top'},
+    tabs(PERIODS,pref.lpPeriod,id=>{ pref.lpPeriod=id; savePref(); if(!lp.cache[id]) lpLoad(); else render(); },'Período'),
+    h('span',{class:'spacer'}),
+    h('a',{class:'btn btn-sm btn-ghost',href:LPG.url,target:'_blank',rel:'noopener noreferrer'},'Abrir a LP'),
+    h('button',{type:'button',class:'btn btn-sm',disabled:lp.loading,onclick:()=>{ delete lp.cache[pref.lpPeriod]; lpLoad(); }},lp.loading?'Atualizando…':'Atualizar'));
+  if(lp.err) return [bar,h('p',{class:'mt-err'},lp.err)];
+  if(!d) return [bar,h('p',{class:'mt-empty big'},'Carregando dados da LP…')];
+  const c=d.tot.cur, p=d.tot.prev, idx=Math.max(0,SERIES.findIndex(s=>s.id===pref.lpSeries));
+  const avg=t=>t.activeUsers>0?t.userEngagementDuration/t.activeUsers:0;
+  const rate=(n,t)=>t>0?n/t:0;
+  const chart=lineChart(d.daily,idx,SERIES[idx].name);
+  requestAnimationFrame(()=>chart._draw());
+  // Funil: visitou → leu até o fim → clicou para comprar.
+  const steps=[['Visitaram a LP',c.activeUsers],['Rolaram até o fim (90%)',d.scroll.cur],['Clicaram em comprar',d.clk.cur.checkoutU]];
+  const funnel=h('section',{class:'mt-panel'},
+    h('h3',{class:'mt-panel-title'},'Funil da LP (pessoas)'),
+    h('ol',{class:'mt-bars'},steps.map(([l,v])=>h('li',{title:l+': '+num(v)},
+      h('div',{class:'mt-bar-row'},h('span',{class:'mt-bar-label'},l),h('span',{class:'mt-bar-val'},num(v),c.activeUsers?h('small',null,' · '+pct(rate(v,c.activeUsers))):null)),
+      h('div',{class:'mt-bar'},h('span',{style:'width:'+(c.activeUsers?Math.min(100,v/c.activeUsers*100):0).toFixed(1)+'%'}))))));
+  return [bar,
+    !(c.activeUsers>0)?h('p',{class:'mt-notice'},'Ainda sem visitas registradas na LP neste período. O GA pode levar algumas horas para processar os acessos.'):null,
+    h('div',{class:'mt-kpis'},
+      kpi('Visitantes',c.activeUsers,p.activeUsers,num,'Pessoas que abriram a LP'),
+      kpi('Novos visitantes',c.newUsers,p.newUsers,num,'Primeira visita ao site'),
+      kpi('Visualizações',c.screenPageViews,p.screenPageViews,num,'Vezes que a LP foi aberta'),
+      kpi('Engajamento',c.engagementRate,p.engagementRate,pct,'Sessões com mais de 10 s, conversão ou 2+ páginas'),
+      kpi('Tempo médio na LP',avg(c),avg(p),dur,'Tempo de engajamento por visitante'),
+      kpi('Cliques em comprar',d.clk.cur.checkout,d.clk.prev.checkout,num,'Cliques nos botões que levam ao checkout (seguro.rmnd.com.br)'),
+      kpi('Taxa de clique em comprar',rate(d.clk.cur.checkoutU,c.activeUsers),rate(d.clk.prev.checkoutU,p.activeUsers),pct,'Visitantes que clicaram em comprar ÷ visitantes'),
+      kpi('Cliques no WhatsApp',d.clk.cur.wa,d.clk.prev.wa,num,'Cliques nos botões de WhatsApp da LP')),
+    h('section',{class:'mt-panel wide'},
+      h('div',{class:'mt-panel-head'},h('h3',{class:'mt-panel-title'},SERIES[idx].name+' por dia'),
+        tabs(SERIES,SERIES[idx].id,id=>{ pref.lpSeries=id; savePref(); render(); },'Métrica do gráfico')),
+      chart),
+    h('div',{class:'mt-grid'},
+      funnel,
+      barList('Cliques de saída',d.links,num,{label:lpLinkLabel,empty:'Nenhum clique em links de saída no período.'}),
+      barList('De onde vêm as visitas',d.channels,num,{share:true,label:l=>CHANNEL_PT[l]||l}),
+      barList('Sites e redes de origem',d.sources,num,{share:true,label:l=>SRC_PT[l]||l}),
+      barList('Campanhas (UTM)',d.campaigns,num,{share:true,empty:'Nenhuma campanha identificada. Links de anúncios com utm_campaign aparecem aqui.'}),
+      barList('Dispositivos',d.devices,num,{share:true,label:l=>DEVICE_PT[l]||l}),
+      barList('Cidades',d.cities,num,{label:l=>l==='(not set)'?'Não identificada':l})),
+    h('p',{class:'mt-fine'},'Fonte: Google Analytics 4, só a página '+LPG.path+'/ · '+fmtDay(d.R.cur.startDate)+' a '+fmtDay(d.R.cur.endDate)+', comparado com '+fmtDay(d.R.prev.startDate)+' a '+fmtDay(d.R.prev.endDate)+' · cliques e rolagem vêm da medição automática do GA4 · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))];
 }
 /* ---------- Instagram (Graph API da Meta, pelo Login do Facebook para Empresas) ---------- */
 const META={appId:'1135755842699032',configId:'1964952181554858',v:'v22.0'};
@@ -707,8 +812,8 @@ function render(){
   const r=root(); if(!r) return;
   const t=document.getElementById('mt-tabs');
   if(t) t.replaceChildren(...tabs(CHANNELS,pref.ch,id=>{ pref.ch=id; savePref(); render(); autoLoad(); },'Canal').childNodes);
-  note((pref.ch==='site'&&tokenOk()&&loading)||(pref.ch==='instagram'&&igOk()&&ig.loading)||(pref.ch==='ads'&&igOk()&&ad.loading)||(pref.ch==='linkedin'&&liOk()&&li.loading)?'Carregando…':'');
-  r.replaceChildren(...(pref.ch==='site'?siteView():pref.ch==='instagram'?igView():pref.ch==='ads'?adView():pref.ch==='linkedin'?liView():soonView(pref.ch)).filter(Boolean));
+  note((pref.ch==='site'&&tokenOk()&&loading)||(pref.ch==='lp'&&tokenOk()&&lp.loading)||(pref.ch==='instagram'&&igOk()&&ig.loading)||(pref.ch==='ads'&&igOk()&&ad.loading)||(pref.ch==='linkedin'&&liOk()&&li.loading)?'Carregando…':'');
+  r.replaceChildren(...(pref.ch==='site'?siteView():pref.ch==='lp'?lpView():pref.ch==='instagram'?igView():pref.ch==='ads'?adView():pref.ch==='linkedin'?liView():soonView(pref.ch)).filter(Boolean));
 }
 
 A.onLeave.push(()=>{ active=false; });
@@ -719,6 +824,7 @@ function onRoute(v,sub){
 }
 function autoLoad(){
   if(pref.ch==='site'&&tokenOk()&&!cache[pref.period]&&!loading) load();
+  if(pref.ch==='lp'&&tokenOk()&&!lp.cache[pref.lpPeriod]&&!lp.loading) lpLoad();
   if(pref.ch==='instagram'&&igOk()&&!ig.cache[pref.igPeriod]&&!ig.loading) igLoad();
   if(pref.ch==='ads'&&igOk()&&!ad.cache[pref.adAcct+'|'+pref.adPeriod]&&!ad.loading) adLoad();
   if(pref.ch==='linkedin'&&liOk()&&LI.proxy&&!li.cache[pref.liPeriod]&&!li.loading) liLoad();
