@@ -24,7 +24,7 @@ const DEF={
   ig:'17841470521171371',     // Instagram profissional @portal1banda
   fb:'783544994831406'        // Página do Facebook 1banda
 };
-const COLS=[{id:'backlog',name:'Backlog'},{id:'doing',name:'Em andamento'},{id:'done',name:'Concluído'}];
+const COLS=[{id:'backlog',name:'Backlog',color:'var(--c-backlog)'},{id:'doing',name:'Em andamento',color:'var(--c-hoje)'},{id:'done',name:'Concluído',color:'var(--c-concluido)'}];
 const COBR=[{id:'mensal',name:'Mensal'},{id:'anual',name:'Anual'},{id:'unico',name:'Único'}];
 
 let D={...DEF}, db=null, loaded=false;
@@ -139,70 +139,78 @@ function moveTo(id,col,beforeId){
   list.splice(j,0,next);
   save({kanban:list},was!==col&&col==='done'?'Tarefa concluída':null);
 }
+// Mesmo visual do quadro do TO-DO (.col / .col-head / .col-body / .card), sem responsável nem data.
+let kbOpenAdd='';   // coluna com o campo de nova tarefa aberto
 function kbItem(x){
   const ci=COLS.findIndex(c=>c.id===x.col);
   if(kbEdit===x.id){
-    const inp=h('textarea',{class:'input esp-kb-in',rows:2,'aria-label':'Texto da tarefa'},x.text);
+    const inp=h('textarea',{class:'input esp-kb-in',rows:3,'aria-label':'Texto da tarefa'},x.text);
     const done=keep=>{ const t=inp.value.trim(); kbEdit='';
       if(keep&&t&&t!==x.text) save({kanban:D.kanban.map(y=>y.id===x.id?{...y,text:t}:y)}); else rerender(); };
     inp.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); done(true); } if(e.key==='Escape'){ e.stopPropagation(); done(false); } });
     inp.addEventListener('blur',()=>{ if(kbEdit===x.id) done(true); });
     setTimeout(()=>{ if(inp.isConnected){ inp.focus(); inp.setSelectionRange(inp.value.length,inp.value.length); } });
-    return h('li',{class:'esp-kb-item editing'},inp);
+    return h('div',{class:'card esp-card-edit'},inp,h('p',{class:'esp-kb-hint'},'Enter salva · Esc cancela'));
   }
-  const li=h('li',{class:'esp-kb-item'+(x.col==='done'?' done':''),draggable:'true','data-id':x.id},
-    h('p',{class:'esp-kb-t',title:'Clique duas vezes para editar',ondblclick:()=>{ kbEdit=x.id; rerender(); }},x.text),
-    h('div',{class:'esp-kb-act'},
+  const c=h('div',{class:'card esp-kb-card'+(x.col==='done'?' is-done':''),draggable:'true','data-id':x.id,tabindex:'0',
+      title:'Clique duas vezes para editar',ondblclick:e=>{ if(e.target.closest('button')) return; kbEdit=x.id; rerender(); },
+      onkeydown:e=>{ if(e.key==='Enter'&&e.target===c){ e.preventDefault(); kbEdit=x.id; rerender(); } }},
+    h('p',{class:'card-title'},x.text),
+    h('div',{class:'card-foot esp-kb-foot'},
       ci>0?ib(I.left,'Mover para '+COLS[ci-1].name,()=>moveTo(x.id,COLS[ci-1].id)):null,
       ci<COLS.length-1?ib(I.right,'Mover para '+COLS[ci+1].name,()=>moveTo(x.id,COLS[ci+1].id)):null,
       h('span',{class:'spacer'}),
       h('button',{type:'button',class:'esp-kb-link',onclick:()=>{ kbEdit=x.id; rerender(); }},'Editar'),
       ib(I.x,'Excluir tarefa',()=>{ if(!confirm('Excluir a tarefa "'+x.text+'"?')) return; save({kanban:D.kanban.filter(y=>y.id!==x.id)},'Tarefa excluída'); },'danger')));
-  li.addEventListener('dragstart',e=>{ drag=x.id; li.classList.add('dragging'); e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain',x.id); }catch(_){} });
-  li.addEventListener('dragend',()=>{ drag=null; li.classList.remove('dragging'); clearDrop(); });
-  return li;
+  c.addEventListener('dragstart',e=>{ drag=x.id; c.classList.add('dragging'); e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain',x.id); }catch(_){} });
+  c.addEventListener('dragend',()=>{ drag=null; c.classList.remove('dragging'); clearDrop(); });
+  return c;
 }
-const clearDrop=()=>document.querySelectorAll('.esp-kb-col.over,.esp-kb-item.drop-before').forEach(e=>e.classList.remove('over','drop-before'));
-function dropTarget(list,y){
-  const items=[...list.querySelectorAll('.esp-kb-item:not(.dragging)')];
-  return items.find(el=>{ const r=el.getBoundingClientRect(); return y<r.top+r.height/2; })||null;
+const clearDrop=()=>{ document.querySelectorAll('.esp-board .drop-line').forEach(e=>e.remove()); document.querySelectorAll('.esp-board .col-body.over').forEach(e=>e.classList.remove('over')); };
+function kbAddBox(c){
+  if(kbOpenAdd!==c.id) return h('button',{type:'button',class:'add-in-col',onclick:()=>{ kbOpenAdd=c.id; rerender(); }},'+ Nova tarefa');
+  const inp=h('textarea',{class:'input esp-kb-in',rows:2,placeholder:'Descreva a tarefa','aria-label':'Nova tarefa em '+c.name},kbAdd[c.id]||'');
+  const add=()=>{ const t=inp.value.trim(); if(!t){ inp.focus(); return; } kbAdd[c.id]='';
+    save({kanban:[...(D.kanban||[]),{id:rid(),text:t,col:c.id,createdAt:new Date().toISOString()}]});
+    const n=document.querySelector('.esp-board .col[data-col="'+c.id+'"] .esp-kb-new textarea'); if(n) n.focus(); };
+  const close=()=>{ kbOpenAdd=''; kbAdd[c.id]=''; rerender(); };
+  inp.addEventListener('input',()=>{ kbAdd[c.id]=inp.value; });
+  inp.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); add(); } if(e.key==='Escape'){ e.stopPropagation(); close(); } });
+  setTimeout(()=>{ if(inp.isConnected&&document.activeElement!==inp) inp.focus(); });
+  return h('div',{class:'card esp-kb-new'},inp,
+    h('div',{class:'esp-kb-new-row'},h('span',{class:'esp-kb-hint'},'Enter adiciona · Esc fecha'),h('span',{class:'spacer'}),
+      h('button',{type:'button',class:'btn-mini',onclick:close},'Fechar'),
+      h('button',{type:'button',class:'btn-mini primary',onclick:add},'Adicionar')));
 }
 function kbCol(c){
   const items=(D.kanban||[]).filter(x=>x.col===c.id);
   const isDone=c.id==='done', closed=isDone&&!ui.doneOpen;
-  const list=h('ol',{class:'esp-kb-list'},closed?null:items.map(kbItem));
-  let addRow=null;
-  if(!isDone){
-    const inp=h('input',{class:'input',placeholder:'+ Nova tarefa','aria-label':'Nova tarefa em '+c.name,value:kbAdd[c.id]||''});
-    const add=()=>{ const t=inp.value.trim(); if(!t) return; kbAdd[c.id]='';
-      save({kanban:[...(D.kanban||[]),{id:rid(),text:t,col:c.id,createdAt:new Date().toISOString()}]});
-      const n=document.querySelector('.esp-kb-col[data-col="'+c.id+'"] .esp-kb-add input'); if(n) n.focus(); };
-    inp.addEventListener('input',()=>{ kbAdd[c.id]=inp.value; });
-    inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); add(); } });
-    addRow=h('div',{class:'esp-kb-add'},inp,ib(I.plus,'Adicionar tarefa',add));
-  }
-  const col=h('section',{class:'esp-kb-col'+(isDone?' is-done':'')+(closed?' closed':''),'data-col':c.id},
-    h('header',{class:'esp-kb-head'},
-      h('h4',null,c.name),h('span',{class:'n'},items.length),
+  const body=h('div',{class:'col-body','data-col':c.id},
+    closed?h('div',{class:'empty-col'},items.length?'Arraste um card para cá para concluir.':'Nada concluído ainda.')
+      :items.length?items.map(kbItem):h('div',{class:'empty-col'},'Arraste tarefas para cá.'),
+    !isDone?kbAddBox(c):null);
+  const line=h('div',{class:'drop-line','aria-hidden':'true'});
+  const beforeEl=y=>[...body.querySelectorAll('.esp-kb-card:not(.dragging)')].find(el=>{ const r=el.getBoundingClientRect(); return y<r.top+r.height/2; })||null;
+  body.addEventListener('dragover',e=>{ if(!drag) return; e.preventDefault(); e.dataTransfer.dropEffect='move'; body.classList.add('over');
+    if(closed) return;
+    const b=beforeEl(e.clientY); if(b) body.insertBefore(line,b); else { const cs=body.querySelectorAll('.esp-kb-card'); cs.length?cs[cs.length-1].after(line):body.prepend(line); } });
+  body.addEventListener('dragleave',e=>{ if(!body.contains(e.relatedTarget)){ body.classList.remove('over'); line.remove(); } });
+  body.addEventListener('drop',e=>{ if(!drag) return; e.preventDefault();
+    const b=!closed&&beforeEl(e.clientY); const id=drag; drag=null; clearDrop();
+    moveTo(id,c.id,b?b.dataset.id:null); });
+  return h('section',{class:'col'+(closed?' esp-col-closed':''),style:'--colc:'+c.color,'data-col':c.id},
+    h('div',{class:'col-head'},h('span',{class:'dot'}),h('h2',null,c.name),h('span',{class:'n'},items.length),
       isDone?h('button',{type:'button',class:'esp-kb-toggle','aria-expanded':String(!closed),onclick:()=>{ ui.doneOpen=!ui.doneOpen; saveUi(); rerender(); }},
         closed?'Mostrar':'Recolher',h('span',{html:I.chev,class:'chev'})):null),
-    closed?h('p',{class:'esp-kb-closed'},items.length?'Arraste um card para cá para concluir.':'Nada concluído ainda.'):null,
-    list,addRow);
-  col.addEventListener('dragover',e=>{ if(!drag) return; e.preventDefault(); e.dataTransfer.dropEffect='move';
-    clearDrop(); col.classList.add('over'); const t=!closed&&dropTarget(list,e.clientY); if(t) t.classList.add('drop-before'); });
-  col.addEventListener('dragleave',e=>{ if(!col.contains(e.relatedTarget)) col.classList.remove('over'); });
-  col.addEventListener('drop',e=>{ if(!drag) return; e.preventDefault();
-    const t=!closed&&dropTarget(list,e.clientY); const id=drag; drag=null; clearDrop();
-    moveTo(id,c.id,t?t.dataset.id:null); });
-  return col;
+    body);
 }
 function kanban(){
   const k=D.kanban||[];
   return h('section',{class:'pj-group'},
     h('div',{class:'pj-group-head'},h('h3',null,'Kanban'),
       h('span',{class:'pj-kick-count'},k.filter(x=>x.col!=='done').length+' em aberto')),
-    h('div',{class:'esp-kb'+(ui.doneOpen?' done-open':'')},COLS.map(kbCol)),
-    h('p',{class:'mt-fine'},'Arraste os cards entre as colunas ou use as setas. Clique duas vezes no texto para editar.'));
+    h('div',{class:'esp-board'+(ui.doneOpen?' done-open':'')},COLS.map(kbCol)),
+    h('p',{class:'mt-fine'},'Arraste os cards entre as colunas ou use as setas. Clique duas vezes no card para editar.'));
 }
 
 /* ---------- métricas ---------- */
