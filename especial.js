@@ -762,7 +762,7 @@ function ferramentas(){
 function render(id,root){
   if(!loaded){ root.replaceChildren(h('p',{class:'mt-empty big'},'Carregando…')); return; }
   const hr=()=>h('hr',{class:'pj-div'});
-  root.replaceChildren(h('div',{class:'pj-page esp-page fill'},head(),hr(),kanban(),hr(),metrics(),hr(),redes(),hr(),ferramentas()));
+  root.replaceChildren(h('div',{class:'pj-page esp-page fill'},head(),hr(),kanban(),hr(),metrics(),hr(),ferramentas()));
 }
 window.PJ_ESP={
   has:id=>id===ID,
