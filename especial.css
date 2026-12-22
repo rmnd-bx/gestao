@@ -103,3 +103,8 @@
 .esp-kb-toggle .chev svg{width:14px;height:14px}
 .esp-kb-toggle[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .esp-board .esp-kb-toggle{padding:2px 6px;margin-top:-4px;margin-bottom:-4px}
+
+/* Card do kanban: só o X no canto superior direito; edição com dois cliques */
+.esp-kb-card .card-title{padding-right:22px}
+.esp-kb-del{position:absolute;top:10px;right:10px;opacity:.5;transition:opacity .12s}
+.esp-kb-card:hover .esp-kb-del,.esp-kb-card:focus-within .esp-kb-del{opacity:1}

@@ -155,10 +155,7 @@ function kbItem(x){
       title:'Clique duas vezes para editar',ondblclick:e=>{ if(e.target.closest('button')) return; kbEdit=x.id; rerender(); },
       onkeydown:e=>{ if(e.key==='Enter'&&e.target===c){ e.preventDefault(); kbEdit=x.id; rerender(); } }},
     h('p',{class:'card-title'},x.text),
-    h('div',{class:'card-foot esp-kb-foot'},
-      h('span',{class:'spacer'}),
-      h('button',{type:'button',class:'esp-kb-link',onclick:()=>{ kbEdit=x.id; rerender(); }},'Editar'),
-      ib(I.x,'Excluir tarefa',()=>{ if(!confirm('Excluir a tarefa "'+x.text+'"?')) return; save({kanban:D.kanban.filter(y=>y.id!==x.id)},'Tarefa excluída'); },'danger')));
+    h('div',{class:'esp-kb-del'},ib(I.x,'Excluir tarefa',()=>{ if(!confirm('Excluir a tarefa "'+x.text+'"?')) return; save({kanban:D.kanban.filter(y=>y.id!==x.id)},'Tarefa excluída'); },'danger')));
   c.addEventListener('dragstart',e=>{ drag=x.id; c.classList.add('dragging'); e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain',x.id); }catch(_){} });
   c.addEventListener('dragend',()=>{ drag=null; c.classList.remove('dragging'); clearDrop(); });
   return c;
