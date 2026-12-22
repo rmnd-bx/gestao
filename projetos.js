@@ -529,7 +529,7 @@ function pubCard(x,go){
     h('div',{class:'pj-card-foot'},h('span',{html:IC.cal,style:'display:flex'}),'Início '+fmtDate(x.inicio),
       x.late?h('span',{class:'pj-tag late'},'Etapa atrasada'):null));
 }
-window.PROJ_VIEW={page,h,SLUG_RE,PORTAL_RE,logoField,portalField,portalCheck,portalHash,portalNorm,pubCard};
+window.PROJ_VIEW={page,h,SLUG_RE,PORTAL_RE,logoField,portalField,portalCheck,portalHash,portalNorm,pubCard,ring,fact,IC,fmtDate,diffDays,todayStr};
 
 /* =================== módulo interno (só no sistema) =================== */
 const A=window.APP; if(!A) return;
@@ -662,7 +662,8 @@ function viewList(){
   const all=Object.entries(P).sort(sortStart);
   const act=all.filter(([,p])=>p.status!=='inativo'), ina=all.filter(([,p])=>p.status==='inativo');
   const wrap=h('div',{class:'pj-list fill'});
-  wrap.append(act.length?h('div',{class:'pj-cards'},act.map(([id,p])=>card(id,p)))
+  const esp=window.PJ_ESP?PJ_ESP.cards():[];   // projetos especiais (especial.js): só visualização, fora do Financeiro
+  wrap.append(act.length||esp.length?h('div',{class:'pj-cards'},esp,act.map(([id,p])=>card(id,p)))
     :h('div',{class:'ed-empty'},'Nenhum projeto ativo. Crie o primeiro em "Novo projeto".'));
   if(ina.length){
     let open=false; try{ open=localStorage.getItem('remind-pj-inativos')==='1'; }catch(e){}
@@ -678,16 +679,22 @@ function viewList(){
   return wrap;
 }
 
+let espWait=0;
 function render(){
   const nc=document.getElementById('nav-count-pj');
-  if(nc){ const n=Object.values(P).filter(p=>p.status!=='inativo').length; nc.textContent=n||''; }
+  if(nc){ const n=Object.values(P).filter(p=>p.status!=='inativo').length+(window.PJ_ESP?PJ_ESP.count():0); nc.textContent=n||''; }
   if(!loaded) return;
   const root=document.getElementById('pj-root'), act=document.getElementById('pj-actions'), back=document.getElementById('pj-back');
   const B=(label,cls,fn,icon)=>h('button',{type:'button',class:'btn '+(cls||''),onclick:fn},icon?h('span',{html:icon,'aria-hidden':'true',style:'display:flex'}):null,label);
   const keep=root.scrollTop;
+  if(route&&window.PJ_ESP&&PJ_ESP.has(route)){
+    back.hidden=false; act.replaceChildren(); PJ_ESP.render(route,root,act);
+    root.scrollTop=keep; return;
+  }
   if(route){
     const p=P[route];
     if(!p){
+      if(!window.PJ_ESP&&espWait++<20){ setTimeout(render,50); return; }   // especial.js ainda carregando
       if(fromServer||!pdb){ toast('Projeto não encontrado'); location.hash='#projetos'; }
       return;
     }
@@ -1248,6 +1255,7 @@ function doDelete(){
 }
 
 /* ---------- ligação ---------- */
+A.pjRender=()=>render();
 document.getElementById('pj-back').addEventListener('click',()=>{ location.hash='#projetos'; });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&M) closeM(); });
 A.onLeave.push(()=>{ M=null; });

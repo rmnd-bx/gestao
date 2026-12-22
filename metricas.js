@@ -91,13 +91,13 @@ function disconnect(){
 }
 const tokenOk=()=>!!token&&(!!token.rt||token.exp>Date.now()+30000);
 
-async function batch(requests,retry){
+async function batch(requests,retry,prop){
   if(!(await gaFresh())){ token=null; throw new Error('expirou'); }
-  const r=await fetch('https://analyticsdata.googleapis.com/v1beta/properties/'+GA.property+':batchRunReports',{
+  const r=await fetch('https://analyticsdata.googleapis.com/v1beta/properties/'+(prop||GA.property)+':batchRunReports',{
     method:'POST',headers:{'Authorization':'Bearer '+token.access,'Content-Type':'application/json'},
     body:JSON.stringify({requests})
   });
-  if(r.status===401){ if(!retry&&token&&token.rt){ token.exp=0; return batch(requests,true); } token=null; try{ localStorage.removeItem(TKEY); }catch(e){} throw new Error('expirou'); }
+  if(r.status===401){ if(!retry&&token&&token.rt){ token.exp=0; return batch(requests,true,prop); } token=null; try{ localStorage.removeItem(TKEY); }catch(e){} throw new Error('expirou'); }
   if(r.status===403) throw new Error('sem-acesso');
   if(!r.ok) throw new Error('api '+r.status);
   return (await r.json()).reports||[];
@@ -412,7 +412,7 @@ async function igLong(){
 }
 function igConnect(){
   const go=()=>FB.login(r=>{
-    if(r&&r.authResponse&&r.authResponse.accessToken){ igSave(r.authResponse); ig.err=''; ad.err=''; ig.acct=null; ig.cache={}; ad.accts=null; ad.cache={}; autoLoad(); }
+    if(r&&r.authResponse&&r.authResponse.accessToken){ igSave(r.authResponse); ig.err=''; ad.err=''; ig.acct=null; ig.cache={}; ad.accts=null; ad.cache={}; autoLoad(); window.dispatchEvent(new Event('mt-meta')); }
     else { ig.err=ad.err='Login não concluído.'; render(); }
   },{config_id:META.configId});
   if(window.FB&&FB.login) go();   // precisa ser no clique, senão o navegador bloqueia a janela
@@ -829,6 +829,9 @@ function autoLoad(){
   if(pref.ch==='ads'&&igOk()&&!ad.cache[pref.adAcct+'|'+pref.adPeriod]&&!ad.loading) adLoad();
   if(pref.ch==='linkedin'&&liOk()&&LI.proxy&&!li.cache[pref.liPeriod]&&!li.loading) liLoad();
 }
+// Peças usadas pelo painel de métricas dos projetos especiais (especial.js).
+window.MT_API={gaOk:tokenOk,gaRun:(prop,req)=>batch(req,false,prop),igOk,igConnect,loadFb,graph,igInsights,
+  lineChart,kpi,barList,tabs,ranges,rows,top,num,pct,dur,ymd,addDays,fmtDay,CHANNEL_PT,DEVICE_PT,SRC_PT};
 A.onRoute.push(onRoute);
 igLong();   // acesso da Meta salvo antes da mudança: troca pelo de 60 dias
 if(A.route) onRoute(A.route.view,A.route.sub);   // sistema aberto direto em #metricas
