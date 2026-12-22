@@ -143,18 +143,25 @@ function moveTo(id,col,beforeId){
 let kbOpenAdd='';   // coluna com o campo de nova tarefa aberto
 function kbItem(x){
   if(kbEdit===x.id){
-    const inp=h('textarea',{class:'input esp-kb-in',rows:3,'aria-label':'Texto da tarefa'},x.text);
-    const done=keep=>{ const t=inp.value.trim(); kbEdit='';
-      if(keep&&t&&t!==x.text) save({kanban:D.kanban.map(y=>y.id===x.id?{...y,text:t}:y)}); else rerender(); };
-    inp.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); done(true); } if(e.key==='Escape'){ e.stopPropagation(); done(false); } });
-    inp.addEventListener('blur',()=>{ if(kbEdit===x.id) done(true); });
-    setTimeout(()=>{ if(inp.isConnected){ inp.focus(); inp.setSelectionRange(inp.value.length,inp.value.length); } });
-    return h('div',{class:'card esp-card-edit'},inp,h('p',{class:'esp-kb-hint'},'Enter salva · Esc cancela'));
+    const tit=h('input',{class:'input esp-kb-tit',value:x.text,'aria-label':'Título da tarefa'});
+    const desc=h('textarea',{class:'input esp-kb-in',rows:3,placeholder:'Descrição (opcional)','aria-label':'Descrição da tarefa'},x.desc||'');
+    const done=keep=>{ if(kbEdit!==x.id) return; const t=tit.value.trim(), d=desc.value.trim(); kbEdit='';
+      if(keep&&t&&(t!==x.text||d!==(x.desc||''))) save({kanban:D.kanban.map(y=>y.id===x.id?{...y,text:t,desc:d}:y)}); else rerender(); };
+    const keys=e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); done(false); }
+      else if(e.key==='Enter'&&(e.target===tit||e.ctrlKey||e.metaKey)){ e.preventDefault(); done(true); } };
+    const box=h('div',{class:'card esp-card-edit',onkeydown:keys},tit,desc,
+      h('div',{class:'esp-kb-new-row'},h('span',{class:'esp-kb-hint'},'Ctrl+Enter salva · Esc cancela'),h('span',{class:'spacer'}),
+        h('button',{type:'button',class:'btn-mini',onclick:()=>done(false)},'Cancelar'),
+        h('button',{type:'button',class:'btn-mini primary',onclick:()=>done(true)},'Salvar')));
+    box.addEventListener('focusout',e=>{ if(!box.contains(e.relatedTarget)) setTimeout(()=>{ if(!box.contains(document.activeElement)) done(true); }); });
+    setTimeout(()=>{ if(tit.isConnected){ tit.focus(); tit.setSelectionRange(tit.value.length,tit.value.length); } });
+    return box;
   }
   const c=h('div',{class:'card esp-kb-card'+(x.col==='done'?' is-done':''),draggable:'true','data-id':x.id,tabindex:'0',
       title:'Clique duas vezes para editar',ondblclick:e=>{ if(e.target.closest('button')) return; kbEdit=x.id; rerender(); },
       onkeydown:e=>{ if(e.key==='Enter'&&e.target===c){ e.preventDefault(); kbEdit=x.id; rerender(); } }},
     h('p',{class:'card-title'},x.text),
+    x.desc?h('p',{class:'esp-kb-desc'},x.desc):null,
     h('div',{class:'esp-kb-del'},ib(I.x,'Excluir tarefa',()=>{ if(!confirm('Excluir a tarefa "'+x.text+'"?')) return; save({kanban:D.kanban.filter(y=>y.id!==x.id)},'Tarefa excluída'); },'danger')));
   c.addEventListener('dragstart',e=>{ drag=x.id; c.classList.add('dragging'); e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain',x.id); }catch(_){} });
   c.addEventListener('dragend',()=>{ drag=null; c.classList.remove('dragging'); clearDrop(); });
@@ -163,15 +170,18 @@ function kbItem(x){
 const clearDrop=()=>{ document.querySelectorAll('.esp-board .drop-line').forEach(e=>e.remove()); document.querySelectorAll('.esp-board .col-body.over').forEach(e=>e.classList.remove('over')); };
 function kbAddBox(c){
   if(kbOpenAdd!==c.id) return h('button',{type:'button',class:'add-in-col',onclick:()=>{ kbOpenAdd=c.id; rerender(); }},'+ Nova tarefa');
-  const inp=h('textarea',{class:'input esp-kb-in',rows:2,placeholder:'Descreva a tarefa','aria-label':'Nova tarefa em '+c.name},kbAdd[c.id]||'');
-  const add=()=>{ const t=inp.value.trim(); if(!t){ inp.focus(); return; } kbAdd[c.id]='';
-    save({kanban:[...(D.kanban||[]),{id:rid(),text:t,col:c.id,createdAt:new Date().toISOString()}]});
-    const n=document.querySelector('.esp-board .col[data-col="'+c.id+'"] .esp-kb-new textarea'); if(n) n.focus(); };
-  const close=()=>{ kbOpenAdd=''; kbAdd[c.id]=''; rerender(); };
-  inp.addEventListener('input',()=>{ kbAdd[c.id]=inp.value; });
-  inp.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); add(); } if(e.key==='Escape'){ e.stopPropagation(); close(); } });
-  setTimeout(()=>{ if(inp.isConnected&&document.activeElement!==inp) inp.focus(); });
-  return h('div',{class:'card esp-kb-new'},inp,
+  const dr=kbAdd[c.id]&&typeof kbAdd[c.id]==='object'?kbAdd[c.id]:{t:'',d:''};
+  const inp=h('input',{class:'input esp-kb-tit',placeholder:'Título da tarefa','aria-label':'Título da nova tarefa em '+c.name,value:dr.t});
+  const desc=h('textarea',{class:'input esp-kb-in',rows:2,placeholder:'Descrição (opcional)','aria-label':'Descrição da nova tarefa'},dr.d);
+  const add=()=>{ const t=inp.value.trim(); if(!t){ inp.focus(); return; } const d=desc.value.trim(); kbAdd[c.id]={t:'',d:''};
+    save({kanban:[...(D.kanban||[]),{id:rid(),text:t,desc:d,col:c.id,createdAt:new Date().toISOString()}]});
+    const n=document.querySelector('.esp-board .col[data-col="'+c.id+'"] .esp-kb-new input'); if(n) n.focus(); };
+  const close=()=>{ kbOpenAdd=''; kbAdd[c.id]={t:'',d:''}; rerender(); };
+  const keep=()=>{ kbAdd[c.id]={t:inp.value,d:desc.value}; };
+  inp.addEventListener('input',keep); desc.addEventListener('input',keep);
+  const keys=e=>{ if(e.key==='Escape'){ e.stopPropagation(); close(); } else if(e.key==='Enter'&&(e.target===inp||e.ctrlKey||e.metaKey)){ e.preventDefault(); add(); } };
+  setTimeout(()=>{ if(inp.isConnected&&!inp.closest('.esp-kb-new').contains(document.activeElement)) inp.focus(); });
+  return h('div',{class:'card esp-kb-new',onkeydown:keys},inp,desc,
     h('div',{class:'esp-kb-new-row'},h('span',{class:'esp-kb-hint'},'Enter adiciona · Esc fecha'),h('span',{class:'spacer'}),
       h('button',{type:'button',class:'btn-mini',onclick:close},'Fechar'),
       h('button',{type:'button',class:'btn-mini primary',onclick:add},'Adicionar')));
