@@ -102,3 +102,4 @@
 .esp-kb-toggle .chev{display:flex;transition:transform .15s}
 .esp-kb-toggle .chev svg{width:14px;height:14px}
 .esp-kb-toggle[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.esp-board .esp-kb-toggle{padding:2px 6px;margin-top:-4px;margin-bottom:-4px}
