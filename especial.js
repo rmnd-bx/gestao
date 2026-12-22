@@ -446,7 +446,6 @@ function ytFromRoute(v,sub){
   location.replace(location.pathname+'#projetos/'+ID);   // troca o endereço com o token sem deixar no histórico
 }
 A.onRoute.push(ytFromRoute);
-if(A.route) ytFromRoute(A.route.view,A.route.sub);   // sistema aberto direto na volta do login
 async function ytFresh(){
   if(yt&&yt.exp>Date.now()+60000) return true;
   if(!yt||!yt.rt) return false;
@@ -763,5 +762,7 @@ window.PJ_ESP={
   cards:()=>[card()],
   render:(id,root)=>render(id,root)
 };
+// Sistema aberto direto na volta de um login (YouTube/TikTok): só depois de tudo declarado.
+try{ if(A.route) ytFromRoute(A.route.view,A.route.sub); }catch(e){ console.error(e); }
 rerender();
 })();
