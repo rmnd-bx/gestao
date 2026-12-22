@@ -20,6 +20,10 @@
  *   GET /google/callback         → volta ao sistema com #metricas/ga=<token>&gexp=<s>&grt=<renovação cifrada>
  *   GET /google/login?kind=yt&return=<url> → login do YouTube; volta com #metricas/yt=<token>&yexp=<s>&yrt=<renovação cifrada>
  *   POST /google/refresh {rt}    → novo token do Google a partir da renovação cifrada (vale para GA e YouTube)
+ *   GET /tiktok/login?return=<url> → login do TikTok (Login Kit); volta com #metricas/tt=<token>&texp=<s>&trt=<renovação cifrada>
+ *   POST /tiktok/refresh {rt}    → novo token do TikTok
+ *   GET|POST /tiktok/api/<caminho> → repassa para https://open.tiktokapis.com/v2/<caminho> (o TikTok não aceita chamadas do navegador)
+ *   (TT_CLIENT_KEY em [vars]; TT_CLIENT_SECRET como Secret)
  *   GET /api/<caminho>?<query> → repassa para https://api.linkedin.com/rest/<caminho> com o token do cabeçalho Authorization
  */
 const APP_ORIGIN = 'https://gestao.rmnd.com.br';
@@ -176,6 +180,52 @@ export default {
       const j = await r.json().catch(() => ({}));
       if (!j.access_token) return json({ error: j.error || 'falha' }, origin, 401);
       return json({ access_token: j.access_token, expires_in: j.expires_in || 3600 }, origin);
+    }
+
+    if (url.pathname === '/tiktok/login') {
+      const auth = new URL('https://www.tiktok.com/v2/auth/authorize/');
+      auth.search = new URLSearchParams({ client_key: env.TT_CLIENT_KEY, response_type: 'code', redirect_uri: self + '/tiktok/callback',
+        scope: 'user.info.basic,user.info.profile,user.info.stats,video.list' });
+      return startLogin(url, url.searchParams.get('return') || APP_ORIGIN + '/#metricas', 't_state', auth);
+    }
+    if (url.pathname === '/tiktok/callback') {
+      const { nonce, ret } = readState(req, 't_state');
+      const back = frag => new Response(null, { status: 302, headers: { Location: ret.split('#')[0] + '#metricas/' + frag, 'Set-Cookie': 't_state=; Path=/; Max-Age=0' } });
+      if (url.searchParams.get('error')) return back('tt_err=' + encodeURIComponent(url.searchParams.get('error_description') || 'Permissão não concedida.'));
+      if (!nonce || url.searchParams.get('state') !== nonce) return back('tt_err=' + encodeURIComponent('Sessão de login expirada. Tente de novo.'));
+      const r = await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_key: env.TT_CLIENT_KEY, client_secret: (env.TT_CLIENT_SECRET || '').trim(), code: url.searchParams.get('code'), grant_type: 'authorization_code', redirect_uri: self + '/tiktok/callback' })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!j.access_token) return back('tt_err=' + encodeURIComponent(j.error_description || j.error || 'Falha ao obter o token'));
+      const trt = j.refresh_token ? await seal(env, j.refresh_token) : '';
+      return back('tt=' + encodeURIComponent(j.access_token) + '&texp=' + (j.expires_in || 86400) + '&trt=' + encodeURIComponent(trt));
+    }
+    if (url.pathname === '/tiktok/refresh' && req.method === 'POST') {
+      if (origin !== APP_ORIGIN) return new Response('origem não permitida', { status: 403 });
+      const { rt } = await req.json().catch(() => ({}));
+      let refresh;
+      try { refresh = await unseal(env, rt); } catch (e) { return json({ error: 'renovação inválida' }, origin, 401); }
+      const r = await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_key: env.TT_CLIENT_KEY, client_secret: (env.TT_CLIENT_SECRET || '').trim(), grant_type: 'refresh_token', refresh_token: refresh })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!j.access_token) return json({ error: j.error || 'falha' }, origin, 401);
+      // O TikTok pode trocar a renovação a cada uso: devolve a nova, cifrada.
+      return json({ access_token: j.access_token, expires_in: j.expires_in || 86400, rt: j.refresh_token ? await seal(env, j.refresh_token) : '' }, origin);
+    }
+    if (url.pathname.startsWith('/tiktok/api/')) {
+      if (origin !== APP_ORIGIN) return new Response('origem não permitida', { status: 403 });
+      const authz = req.headers.get('Authorization') || '';
+      if (!authz.startsWith('Bearer ')) return new Response('sem token', { status: 401, headers: cors(origin) });
+      const path = url.pathname.slice(12);
+      if (!/^[A-Za-z0-9/_.\-]+$/.test(path)) return new Response('caminho inválido', { status: 400, headers: cors(origin) });
+      const init = { method: req.method === 'POST' ? 'POST' : 'GET', headers: { Authorization: authz } };
+      if (init.method === 'POST') { init.headers['Content-Type'] = 'application/json'; init.body = await req.text(); }
+      const r = await fetch('https://open.tiktokapis.com/v2/' + path + url.search, init);
+      return new Response(r.body, { status: r.status, headers: { ...cors(origin), 'Content-Type': r.headers.get('Content-Type') || 'application/json' } });
     }
 
     if (url.pathname.startsWith('/api/')) {

@@ -214,7 +214,7 @@ let fSer=0;
 const SSER=[{id:'activeUsers',name:'Usuários'},{id:'sessions',name:'Sessões'},{id:'screenPageViews',name:'Visualizações'}];
 const ISER=[{id:'reach',name:'Alcance'},{id:'follows',name:'Novos seguidores'}];
 let sSer=0, iSer=0;
-const mkey=()=>ui.mtab+'|'+ui.period+'|'+(ui.mtab==='site'?D.ga:ui.mtab==='fb'?D.fb:ui.mtab==='yt'?'yt':D.ig);
+const mkey=()=>ui.mtab+'|'+ui.period+'|'+(ui.mtab==='site'?D.ga:ui.mtab==='fb'?D.fb:ui.mtab==='yt'?'yt':ui.mtab==='tt'?'tt':D.ig);
 const done=(key,fn)=>{ M.loading[key]=false; fn&&fn(); if(isOpen()) rerender(); };
 
 async function loadSite(key){
@@ -422,10 +422,6 @@ function fbBody(api){
     h('p',{class:'mt-fine'},'Fonte: Facebook (Meta) · Página '+(a.name||'1banda')+' · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})));
 }
 const SOON={
-  _yt:{t:'YouTube',url:'https://www.youtube.com/@portal1banda',what:['Inscritos, visualizações e vídeos do canal','Tempo assistido e visualizações por dia','Vídeos mais vistos'],
-    how:'Falta liberar a API do YouTube no projeto Google do sistema e entrar com a conta Google dona do canal @portal1banda.'},
-  tt:{t:'TikTok',url:'https://www.tiktok.com/@portal1banda',what:['Seguidores, curtidas e quantidade de vídeos','Visualizações, curtidas, comentários e compartilhamentos de cada vídeo'],
-    how:'O TikTok só libera esses dados para um app cadastrado no TikTok for Developers. Falta criar esse app e autorizar com a conta @portal1banda.'},
   pin:{t:'Pinterest',url:'',what:['Seguidores e pins','Impressões, salvamentos e cliques por dia','Pins com melhor desempenho'],
     how:'O Pinterest só libera esses dados para um app cadastrado no Pinterest Developers, que passa por aprovação. Falta criar esse app e autorizar com a conta do 1banda.'}
 };
@@ -440,7 +436,8 @@ const ytStore=()=>{ try{ yt?localStorage.setItem(YKEY,JSON.stringify(yt)):localS
 function ytConnect(){ location.href=BRIDGE+'/google/login?kind=yt&return='+encodeURIComponent(location.origin+location.pathname); }
 function ytDisconnect(){ yt=null; ytStore(); Object.keys(M.cache).forEach(k=>{ if(k.startsWith('yt|')) delete M.cache[k]; }); rerender(); }
 function ytFromRoute(v,sub){
-  if(sub&&/^yt(_err)?%3D/i.test(sub)){ try{ sub=decodeURIComponent(sub); }catch(e){} }
+  if(sub&&/^(yt|tt)(_err)?%3D/i.test(sub)){ try{ sub=decodeURIComponent(sub); }catch(e){} }
+  if(v==='metricas'&&sub&&/^tt(_err)?=/.test(sub)){ ttFromRoute(sub); return; }
   if(v!=='metricas'||!sub||!/^yt(_err)?=/.test(sub)) return;
   const q=new URLSearchParams(sub);
   if(q.get('yt')){ yt={access:q.get('yt'),exp:Date.now()+(+q.get('yexp')||3600)*1000,rt:q.get('yrt')||''}; ytErr=''; ytStore(); }
@@ -539,6 +536,106 @@ function ytBody(api){
     h('p',{class:'mt-fine'},'Fonte: YouTube Analytics · os números do YouTube chegam com 2 a 3 dias de atraso · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})),
     disc);
 }
+/* TikTok (Login Kit, app "REMIND Gestão" em sandbox): tudo passa pela ponte, porque a API não aceita o navegador.
+   A API não tem série diária; o sistema guarda os seguidores uma vez por dia (ttHist) para mostrar a evolução. */
+const TKEY='remind-tt-token';
+let tt=null, ttErr='', ttRefreshing=null;
+try{ tt=JSON.parse(localStorage.getItem(TKEY)||'null'); }catch(e){}
+const ttOk=()=>!!tt&&(!!tt.rt||tt.exp>Date.now()+30000);
+const ttStore=()=>{ try{ tt?localStorage.setItem(TKEY,JSON.stringify(tt)):localStorage.removeItem(TKEY); }catch(e){} };
+function ttConnect(){ location.href=BRIDGE+'/tiktok/login?return='+encodeURIComponent(location.origin+location.pathname); }
+function ttDisconnect(){ tt=null; ttStore(); Object.keys(M.cache).forEach(k=>{ if(k.startsWith('tt|')) delete M.cache[k]; }); rerender(); }
+function ttFromRoute(sub){
+  const q=new URLSearchParams(sub);
+  if(q.get('tt')){ tt={access:q.get('tt'),exp:Date.now()+(+q.get('texp')||86400)*1000,rt:q.get('trt')||''}; ttErr=''; ttStore(); }
+  else ttErr=q.get('tt_err')||'Login não concluído.';
+  ui.mtab='tt'; saveUi();
+  location.replace(location.pathname+'#projetos/'+ID);
+}
+async function ttFresh(){
+  if(tt&&tt.exp>Date.now()+60000) return true;
+  if(!tt||!tt.rt) return false;
+  if(!ttRefreshing) ttRefreshing=(async()=>{
+    try{
+      const r=await fetch(BRIDGE+'/tiktok/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rt:tt.rt})});
+      const j=await r.json().catch(()=>({}));
+      if(!j.access_token){ if(r.status===401){ tt=null; ttStore(); } return false; }
+      tt={...tt,access:j.access_token,exp:Date.now()+(+j.expires_in||86400)*1000,rt:j.rt||tt.rt}; ttStore(); return true;
+    }catch(e){ return false; } finally{ ttRefreshing=null; }
+  })();
+  return ttRefreshing;
+}
+async function ttApi(path,fields,body){
+  if(!(await ttFresh())) throw new Error('expirou');
+  const r=await fetch(BRIDGE+'/tiktok/api/'+path+'?fields='+fields,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+tt.access,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401||(j.error&&j.error.code==='access_token_invalid')){ tt.exp=0; ttStore(); throw new Error('expirou'); }
+  if(j.error&&j.error.code&&j.error.code!=='ok') throw new Error(j.error.message||j.error.code);
+  return j.data||{};
+}
+async function loadTt(key){
+  const api=MT(); M.loading[key]=true; M.err[key]=''; rerender();
+  try{
+    const [u,v]=await Promise.all([
+      ttApi('user/info/','open_id,avatar_url,display_name,username,follower_count,following_count,likes_count,video_count,profile_deep_link'),
+      ttApi('video/list/','id,title,video_description,cover_image_url,share_url,create_time,view_count,like_count,comment_count,share_count',{max_count:20}).catch(()=>({videos:[]}))]);
+    const user=u.user||{}, vids=v.videos||[];
+    // Histórico de seguidores: um registro por dia, salvo no projeto.
+    const today=V.todayStr(), hist={...(D.ttHist||{})};
+    if(user.follower_count!=null&&hist[today]!==user.follower_count){ hist[today]=user.follower_count; save({ttHist:hist}); }
+    const days=+ui.period, since=Date.now()/1000-days*86400, psince=since-days*86400;
+    const sum=(list,k)=>list.reduce((s,x)=>s+(+x[k]||0),0);
+    const cur=vids.filter(x=>x.create_time>=since), prev=vids.filter(x=>x.create_time>=psince&&x.create_time<since);
+    const daily=[]; let last=null;
+    const R=api.ranges(ui.period);
+    const keys=Object.keys(hist).sort(); const before=keys.filter(k=>k<R.cur.startDate).pop(); if(before) last=hist[before];
+    for(let d=new Date(R.cur.startDate+'T00:00');api.ymd(d)<=R.cur.endDate;d=api.addDays(d,1)){ const k=api.ymd(d); if(hist[k]!=null) last=hist[k]; daily.push({date:k,v:[last==null?0:last]}); }
+    M.cache[key]={at:new Date(),user,vids,daily,histDays:keys.length,
+      tc:{n:cur.length,views:sum(cur,'view_count'),likes:sum(cur,'like_count'),comments:sum(cur,'comment_count'),shares:sum(cur,'share_count')},
+      tp:{n:prev.length,views:sum(prev,'view_count'),likes:sum(prev,'like_count'),comments:sum(prev,'comment_count'),shares:sum(prev,'share_count')}};
+  }catch(e){
+    M.err[key]=e.message==='expirou'?'':'Não foi possível carregar o TikTok ('+e.message+').';
+  }
+  done(key);
+}
+function ttBody(api){
+  if(!ttOk()) return h('div',{class:'mt-connect'},
+    h('h2',null,'Conectar o TikTok'),
+    h('p',null,'Entre com a conta @portal1banda e autorize a leitura do perfil e dos vídeos. A conexão fica salva neste navegador e se renova sozinha.'),
+    ttErr?h('p',{class:'mt-err'},ttErr):null,
+    h('button',{type:'button',class:'btn btn-primary',onclick:ttConnect},'Conectar TikTok'),
+    h('p',{class:'mt-fine'},'O app "REMIND Gestão" está em modo de teste no TikTok: a conta precisa estar cadastrada como usuária de teste do app.'));
+  const key=mkey(), d=M.cache[key];
+  const disc=h('button',{type:'button',class:'esp-kb-link',onclick:ttDisconnect},'Desconectar TikTok');
+  if(M.err[key]) return h('div',null,h('p',{class:'mt-err'},M.err[key]),disc);
+  if(!d){ if(!M.loading[key]) setTimeout(()=>loadTt(key)); return h('p',{class:'mt-empty big'},'Carregando dados do TikTok…'); }
+  const u=d.user, c=d.tc, p=d.tp;
+  const ser=[{id:'f',name:'Seguidores'}];
+  const chart=api.lineChart(d.daily,0,'Seguidores',ser); requestAnimationFrame(()=>chart._draw());
+  return h('div',{class:'esp-mt'},
+    h('a',{class:'mt-ig-prof',href:u.profile_deep_link||('https://www.tiktok.com/@'+(u.username||'portal1banda')),target:'_blank',rel:'noopener noreferrer'},
+      u.avatar_url?h('img',{src:u.avatar_url,alt:'',referrerpolicy:'no-referrer'}):null,
+      h('span',null,h('strong',null,'@'+(u.username||u.display_name||'portal1banda')),h('small',null,api.num(u.follower_count)+' seguidores · '+api.num(u.video_count)+' vídeos · '+api.num(u.likes_count)+' curtidas no total'))),
+    h('div',{class:'mt-kpis esp-kpis'},
+      h('div',{class:'mt-kpi'},h('div',{class:'tile-label'},'Seguidores'),h('div',{class:'mt-kpi-val'},api.num(u.follower_count)),h('span',{class:'mt-delta flat'},'seguindo '+api.num(u.following_count))),
+      h('div',{class:'mt-kpi'},h('div',{class:'tile-label'},'Curtidas no perfil'),h('div',{class:'mt-kpi-val'},api.num(u.likes_count)),h('span',{class:'mt-delta flat'},'total da conta')),
+      api.kpi('Vídeos no período',c.n,p.n,api.num,'Vídeos publicados no período'),
+      api.kpi('Visualizações',c.views,p.views,api.num,'Somadas dos vídeos publicados no período'),
+      api.kpi('Curtidas',c.likes,p.likes,api.num,'Dos vídeos publicados no período'),
+      api.kpi('Comentários + compart.',c.comments+c.shares,p.comments+p.shares,api.num)),
+    h('section',{class:'mt-panel wide'},
+      h('div',{class:'mt-panel-head'},h('h3',{class:'mt-panel-title'},'Seguidores por dia')),chart,
+      d.histDays<2?h('p',{class:'mt-fine'},'O TikTok não informa o histórico: o sistema começou a registrar os seguidores hoje e a linha se forma a cada dia que a aba for aberta.'):null),
+    h('section',{class:'mt-panel'},
+      h('h3',{class:'mt-panel-title'},'Vídeos mais recentes'),
+      d.vids.length?h('ol',{class:'mt-posts esp-posts'},d.vids.slice(0,6).map(x=>h('li',null,h('a',{href:x.share_url,target:'_blank',rel:'noopener noreferrer',class:'mt-post'},
+        h('div',{class:'mt-post-img'},x.cover_image_url?h('img',{src:x.cover_image_url,alt:'',loading:'lazy',referrerpolicy:'no-referrer'}):null),
+        h('div',{class:'mt-post-body'},h('p',{class:'mt-post-cap'},(x.title||x.video_description||'Sem legenda').split('\n')[0]),
+          h('div',{class:'mt-post-meta'},new Date(x.create_time*1000).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' · '+api.num(x.view_count)+' visualizações · '+api.num(x.like_count)+' curtidas · '+api.num(x.comment_count)+' coment.'))))))
+        :h('p',{class:'mt-empty'},'Nenhum vídeo publicado ainda.')),
+    h('p',{class:'mt-fine'},'Fonte: TikTok · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})),
+    disc);
+}
 function soonBody(id){
   const s=SOON[id]; if(!s) return null;
   return h('div',{class:'mt-connect'},
@@ -560,7 +657,7 @@ function metrics(){
     h('div',{class:'pj-group-head'},h('h3',null,'Métricas')),
     bar,
     !api?h('p',{class:'mt-err'},'O módulo de Métricas não carregou. Atualize a página.')
-      :ui.mtab==='site'?siteBody(api):ui.mtab==='ig'?igBody(api):ui.mtab==='fb'?fbBody(api):ui.mtab==='yt'?ytBody(api):soonBody(ui.mtab));
+      :ui.mtab==='site'?siteBody(api):ui.mtab==='ig'?igBody(api):ui.mtab==='fb'?fbBody(api):ui.mtab==='yt'?ytBody(api):ui.mtab==='tt'?ttBody(api):soonBody(ui.mtab));
 }
 window.addEventListener('mt-meta',()=>{ if(isOpen()) rerender(); });
 let rsT=null;
