@@ -18,7 +18,8 @@
  *   POST /meta/exchange {token} → troca o token curto da Meta por um de 60 dias
  *   GET /google/login?return=<url> → login do Google com acesso offline
  *   GET /google/callback         → volta ao sistema com #metricas/ga=<token>&gexp=<s>&grt=<renovação cifrada>
- *   POST /google/refresh {rt}    → novo token do Google a partir da renovação cifrada
+ *   GET /google/login?kind=yt&return=<url> → login do YouTube; volta com #metricas/yt=<token>&yexp=<s>&yrt=<renovação cifrada>
+ *   POST /google/refresh {rt}    → novo token do Google a partir da renovação cifrada (vale para GA e YouTube)
  *   GET /api/<caminho>?<query> → repassa para https://api.linkedin.com/rest/<caminho> com o token do cabeçalho Authorization
  */
 const APP_ORIGIN = 'https://gestao.rmnd.com.br';
@@ -37,6 +38,8 @@ const cors = origin => ({
 });
 
 const GA_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
+// YouTube (projeto 1banda): mesmo cliente OAuth do Google, login separado com a conta dona do canal.
+const YT_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly';
 const json = (o, origin, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors(origin), 'Content-Type': 'application/json' } });
 const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -128,25 +131,34 @@ export default {
     }
 
     if (url.pathname === '/google/login') {
+      const yt = url.searchParams.get('kind') === 'yt';
       const auth = new URL('https://accounts.google.com/o/oauth2/v2/auth');
       auth.search = new URLSearchParams({
         response_type: 'code', client_id: env.GOOGLE_CLIENT_ID, redirect_uri: self + '/google/callback',
-        scope: GA_SCOPE, access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true'
+        scope: yt ? YT_SCOPE : GA_SCOPE, access_type: 'offline', prompt: 'consent', include_granted_scopes: yt ? 'false' : 'true'
       });
-      return startLogin(url, url.searchParams.get('return') || APP_ORIGIN + '/#metricas', 'g_state', auth);
+      // O tipo de login vai marcado no endereço de volta (#yt), que fica guardado no cookie de estado.
+      const ret = (url.searchParams.get('return') || APP_ORIGIN + '/#metricas').split('#')[0] + (yt ? '#yt' : '#metricas');
+      return startLogin(url, ret, 'g_state', auth);
     }
 
     if (url.pathname === '/google/callback') {
       const { nonce, ret } = readState(req, 'g_state');
       const back = frag => new Response(null, { status: 302, headers: { Location: ret.split('#')[0] + '#metricas/' + frag, 'Set-Cookie': 'g_state=; Path=/; Max-Age=0' } });
-      if (url.searchParams.get('error')) return back('ga_err=' + encodeURIComponent(url.searchParams.get('error') === 'access_denied' ? 'Permissão não concedida.' : url.searchParams.get('error')));
-      if (!nonce || url.searchParams.get('state') !== nonce) return back('ga_err=' + encodeURIComponent('Sessão de login expirada. Tente de novo.'));
+      const ek = ret.endsWith('#yt') ? 'yt_err=' : 'ga_err=';
+      if (url.searchParams.get('error')) return back(ek + encodeURIComponent(url.searchParams.get('error') === 'access_denied' ? 'Permissão não concedida.' : url.searchParams.get('error')));
+      if (!nonce || url.searchParams.get('state') !== nonce) return back(ek + encodeURIComponent('Sessão de login expirada. Tente de novo.'));
       const r = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ grant_type: 'authorization_code', code: url.searchParams.get('code'), redirect_uri: self + '/google/callback', client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET })
       });
       const j = await r.json().catch(() => ({}));
-      if (!j.access_token) return back('ga_err=' + encodeURIComponent(j.error_description || 'Falha ao obter o token'));
+      if (!j.access_token) return back(ek + encodeURIComponent(j.error_description || 'Falha ao obter o token'));
+      if (ret.endsWith('#yt')) {
+        if (!(j.scope || '').includes('yt-analytics.readonly')) return back('yt_err=' + encodeURIComponent('Marque as permissões do YouTube para continuar.'));
+        const yrt = j.refresh_token ? await seal(env, j.refresh_token) : '';
+        return back('yt=' + encodeURIComponent(j.access_token) + '&yexp=' + (j.expires_in || 3600) + '&yrt=' + encodeURIComponent(yrt));
+      }
       if (!(j.scope || '').includes(GA_SCOPE)) return back('ga_err=' + encodeURIComponent('Marque a permissão de leitura do Google Analytics para continuar.'));
       const rt = j.refresh_token ? await seal(env, j.refresh_token) : '';
       return back('ga=' + encodeURIComponent(j.access_token) + '&gexp=' + (j.expires_in || 3600) + '&grt=' + encodeURIComponent(rt));

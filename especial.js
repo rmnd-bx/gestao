@@ -214,7 +214,7 @@ let fSer=0;
 const SSER=[{id:'activeUsers',name:'Usuários'},{id:'sessions',name:'Sessões'},{id:'screenPageViews',name:'Visualizações'}];
 const ISER=[{id:'reach',name:'Alcance'},{id:'follows',name:'Novos seguidores'}];
 let sSer=0, iSer=0;
-const mkey=()=>ui.mtab+'|'+ui.period+'|'+(ui.mtab==='site'?D.ga:ui.mtab==='fb'?D.fb:D.ig);
+const mkey=()=>ui.mtab+'|'+ui.period+'|'+(ui.mtab==='site'?D.ga:ui.mtab==='fb'?D.fb:ui.mtab==='yt'?'yt':D.ig);
 const done=(key,fn)=>{ M.loading[key]=false; fn&&fn(); if(isOpen()) rerender(); };
 
 async function loadSite(key){
@@ -422,13 +422,120 @@ function fbBody(api){
     h('p',{class:'mt-fine'},'Fonte: Facebook (Meta) · Página '+(a.name||'1banda')+' · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})));
 }
 const SOON={
-  yt:{t:'YouTube',url:'https://www.youtube.com/@portal1banda',what:['Inscritos, visualizações e vídeos do canal','Tempo assistido e visualizações por dia','Vídeos mais vistos'],
+  _yt:{t:'YouTube',url:'https://www.youtube.com/@portal1banda',what:['Inscritos, visualizações e vídeos do canal','Tempo assistido e visualizações por dia','Vídeos mais vistos'],
     how:'Falta liberar a API do YouTube no projeto Google do sistema e entrar com a conta Google dona do canal @portal1banda.'},
   tt:{t:'TikTok',url:'https://www.tiktok.com/@portal1banda',what:['Seguidores, curtidas e quantidade de vídeos','Visualizações, curtidas, comentários e compartilhamentos de cada vídeo'],
     how:'O TikTok só libera esses dados para um app cadastrado no TikTok for Developers. Falta criar esse app e autorizar com a conta @portal1banda.'},
   pin:{t:'Pinterest',url:'',what:['Seguidores e pins','Impressões, salvamentos e cliques por dia','Pins com melhor desempenho'],
     how:'O Pinterest só libera esses dados para um app cadastrado no Pinterest Developers, que passa por aprovação. Falta criar esse app e autorizar com a conta do 1banda.'}
 };
+/* YouTube: login do Google com a conta dona do canal (pela ponte da Cloudflare), acesso salvo neste navegador
+   e renovado sozinho, como o do Google Analytics. */
+const BRIDGE=window.LI_PROXY||'https://remind-linkedin.polished-shape-15df.workers.dev';
+const YKEY='remind-yt-token';
+let yt=null, ytErr='', ytRefreshing=null;
+try{ yt=JSON.parse(localStorage.getItem(YKEY)||'null'); }catch(e){}
+const ytOk=()=>!!yt&&(!!yt.rt||yt.exp>Date.now()+30000);
+const ytStore=()=>{ try{ yt?localStorage.setItem(YKEY,JSON.stringify(yt)):localStorage.removeItem(YKEY); }catch(e){} };
+function ytConnect(){ location.href=BRIDGE+'/google/login?kind=yt&return='+encodeURIComponent(location.origin+location.pathname); }
+function ytDisconnect(){ yt=null; ytStore(); Object.keys(M.cache).forEach(k=>{ if(k.startsWith('yt|')) delete M.cache[k]; }); rerender(); }
+A.onRoute.push((v,sub)=>{
+  if(v!=='metricas'||!sub||!/^yt(_err)?=/.test(sub)) return;
+  const q=new URLSearchParams(sub);
+  if(q.get('yt')){ yt={access:q.get('yt'),exp:Date.now()+(+q.get('yexp')||3600)*1000,rt:q.get('yrt')||''}; ytErr=''; ytStore(); }
+  else ytErr=q.get('yt_err')||'Login não concluído.';
+  ui.mtab='yt'; saveUi();
+  location.replace(location.pathname+'#projetos/'+ID);   // troca o endereço com o token sem deixar no histórico
+});
+async function ytFresh(){
+  if(yt&&yt.exp>Date.now()+60000) return true;
+  if(!yt||!yt.rt) return false;
+  if(!ytRefreshing) ytRefreshing=(async()=>{
+    try{
+      const r=await fetch(BRIDGE+'/google/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rt:yt.rt})});
+      const j=await r.json().catch(()=>({}));
+      if(!j.access_token){ if(r.status===401){ yt=null; ytStore(); } return false; }
+      yt={...yt,access:j.access_token,exp:Date.now()+(+j.expires_in||3600)*1000}; ytStore(); return true;
+    }catch(e){ return false; } finally{ ytRefreshing=null; }
+  })();
+  return ytRefreshing;
+}
+async function ytGet(base,path,params){
+  if(!(await ytFresh())) throw new Error('expirou');
+  const r=await fetch(base+path+'?'+new URLSearchParams(params),{headers:{Authorization:'Bearer '+yt.access}});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401){ yt.exp=0; ytStore(); throw new Error('expirou'); }
+  if(j.error) throw new Error((j.error.message||'api').replace(/<[^>]+>/g,''));
+  return j;
+}
+const YD='https://www.googleapis.com/youtube/v3/', YA='https://youtubeanalytics.googleapis.com/v2/';
+const YSER=[{id:'views',name:'Visualizações'},{id:'minutes',name:'Minutos assistidos'},{id:'subs',name:'Novos inscritos'}];
+let ySer=0;
+async function loadYt(key){
+  const api=MT(); M.loading[key]=true; M.err[key]=''; rerender();
+  try{
+    const ch=await ytGet(YD,'channels',{part:'snippet,statistics',mine:'true'});
+    const c=(ch.items||[])[0]; if(!c) throw new Error('sem-canal');
+    const R=api.ranges(ui.period);
+    const MET='views,estimatedMinutesWatched,subscribersGained,subscribersLost,likes,comments,shares';
+    const rep=(R2,extra)=>ytGet(YA,'reports',{ids:'channel==MINE',startDate:R2.startDate,endDate:R2.endDate,metrics:MET,...(extra||{})});
+    const [tc,tp,day,top]=await Promise.all([rep(R.cur),rep(R.prev),rep(R.cur,{dimensions:'day',sort:'day'}),
+      ytGet(YA,'reports',{ids:'channel==MINE',startDate:R.cur.startDate,endDate:R.cur.endDate,metrics:'views,estimatedMinutesWatched,likes',dimensions:'video',sort:'-views',maxResults:'6'}).catch(()=>({rows:[]}))]);
+    const tot=x=>{ const r=(x.rows||[])[0]||[]; return {views:r[0]||0,minutes:r[1]||0,subs:(r[2]||0)-(r[3]||0),gained:r[2]||0,likes:r[4]||0,comments:r[5]||0,shares:r[6]||0}; };
+    const byDay={}; (day.rows||[]).forEach(r=>{ byDay[r[0]]=[r[1]||0,r[2]||0,r[3]||0]; });
+    const daily=[]; for(let d=new Date(R.cur.startDate+'T00:00');api.ymd(d)<=R.cur.endDate;d=api.addDays(d,1)){ const k=api.ymd(d); daily.push({date:k,v:byDay[k]||[0,0,0]}); }
+    let vids=[];
+    const ids=(top.rows||[]).map(r=>r[0]);
+    if(ids.length){ const v=await ytGet(YD,'videos',{part:'snippet',id:ids.join(',')}).catch(()=>({items:[]}));
+      const meta={}; (v.items||[]).forEach(x=>{ meta[x.id]=x.snippet; });
+      vids=top.rows.map(r=>({id:r[0],views:r[1],minutes:r[2],likes:r[3],title:(meta[r[0]]||{}).title||r[0],thumb:(((meta[r[0]]||{}).thumbnails||{}).medium||{}).url})); }
+    M.cache[key]={at:new Date(),R,ch:{id:c.id,title:c.snippet.title,handle:c.snippet.customUrl,thumb:((c.snippet.thumbnails||{}).default||{}).url,subs:+c.statistics.subscriberCount||0,hidden:c.statistics.hiddenSubscriberCount,views:+c.statistics.viewCount||0,videos:+c.statistics.videoCount||0},
+      tc:tot(tc),tp:tot(tp),daily,vids};
+  }catch(e){
+    M.err[key]=e.message==='expirou'?'':e.message==='sem-canal'?'Essa conta Google não tem canal do YouTube. Desconecte e entre com a conta dona do @portal1banda (ou escolha o canal certo na tela do Google).'
+      :'Não foi possível carregar o YouTube ('+e.message+').';
+  }
+  done(key);
+}
+function ytBody(api){
+  if(!ytOk()) return h('div',{class:'mt-connect'},
+    h('h2',null,'Conectar o YouTube'),
+    h('p',null,'Entre com a conta Google dona do canal @portal1banda e autorize a leitura. A conexão fica salva neste navegador e se renova sozinha.'),
+    ytErr?h('p',{class:'mt-err'},ytErr):null,
+    h('button',{type:'button',class:'btn btn-primary',onclick:ytConnect},'Conectar YouTube'),
+    h('p',{class:'mt-fine'},'Se aparecer "O Google não verificou este app", clique em Avançado → Acessar. É o sistema da REMIND pedindo só leitura. Se o canal for de uma conta de marca, escolha o canal 1banda na tela do Google.'));
+  const key=mkey(), d=M.cache[key];
+  const disc=h('button',{type:'button',class:'esp-kb-link',onclick:ytDisconnect},'Desconectar YouTube');
+  if(M.err[key]) return h('div',null,h('p',{class:'mt-err'},M.err[key]),disc);
+  if(!d){ if(!M.loading[key]) setTimeout(()=>loadYt(key)); return h('p',{class:'mt-empty big'},'Carregando dados do YouTube…'); }
+  const c=d.tc, p=d.tp, a=d.ch;
+  const ser=YSER.map((s,i)=>({...s}));
+  const chart=api.lineChart(d.daily,ySer,ser[ySer].name,ser); requestAnimationFrame(()=>chart._draw());
+  return h('div',{class:'esp-mt'},
+    h('a',{class:'mt-ig-prof',href:'https://www.youtube.com/'+(a.handle||'channel/'+a.id),target:'_blank',rel:'noopener noreferrer'},
+      a.thumb?h('img',{src:a.thumb,alt:'',referrerpolicy:'no-referrer'}):null,
+      h('span',null,h('strong',null,a.title),h('small',null,(a.hidden?'inscritos ocultos':api.num(a.subs)+' inscritos')+' · '+api.num(a.videos)+' vídeos · '+api.num(a.views)+' visualizações no total'))),
+    h('div',{class:'mt-kpis esp-kpis'},
+      h('div',{class:'mt-kpi'},h('div',{class:'tile-label'},'Inscritos'),h('div',{class:'mt-kpi-val'},a.hidden?'—':api.num(a.subs)),
+        h('span',{class:'mt-delta '+(c.subs>0?'up':c.subs<0?'down':'flat')},c.subs?(c.subs>0?'▲ +':'▼ ')+api.num(c.subs)+' no período':'sem mudança no período')),
+      api.kpi('Visualizações',c.views,p.views,api.num),
+      api.kpi('Minutos assistidos',c.minutes,p.minutes,api.num,'Tempo total assistido'),
+      api.kpi('Curtidas',c.likes,p.likes,api.num),
+      api.kpi('Comentários',c.comments,p.comments,api.num),
+      api.kpi('Compartilhamentos',c.shares,p.shares,api.num)),
+    h('section',{class:'mt-panel wide'},
+      h('div',{class:'mt-panel-head'},h('h3',{class:'mt-panel-title'},ser[ySer].name+' por dia'),
+        api.tabs(ser,ser[ySer].id,id=>{ ySer=ser.findIndex(s=>s.id===id); rerender(); },'Métrica do gráfico')),chart),
+    h('section',{class:'mt-panel'},
+      h('h3',{class:'mt-panel-title'},'Vídeos mais vistos no período'),
+      d.vids.length?h('ol',{class:'mt-posts esp-posts'},d.vids.map(v=>h('li',null,h('a',{href:'https://www.youtube.com/watch?v='+encodeURIComponent(v.id),target:'_blank',rel:'noopener noreferrer',class:'mt-post'},
+        h('div',{class:'mt-post-img'},v.thumb?h('img',{src:v.thumb,alt:'',loading:'lazy',referrerpolicy:'no-referrer'}):null),
+        h('div',{class:'mt-post-body'},h('p',{class:'mt-post-cap'},v.title),
+          h('div',{class:'mt-post-meta'},api.num(v.views)+' visualizações · '+api.num(v.minutes)+' min assistidos · '+api.num(v.likes)+' curtidas'))))))
+        :h('p',{class:'mt-empty'},'Nenhuma visualização de vídeo no período.')),
+    h('p',{class:'mt-fine'},'Fonte: YouTube Analytics · os números do YouTube chegam com 2 a 3 dias de atraso · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})),
+    disc);
+}
 function soonBody(id){
   const s=SOON[id]; if(!s) return null;
   return h('div',{class:'mt-connect'},
@@ -450,7 +557,7 @@ function metrics(){
     h('div',{class:'pj-group-head'},h('h3',null,'Métricas')),
     bar,
     !api?h('p',{class:'mt-err'},'O módulo de Métricas não carregou. Atualize a página.')
-      :ui.mtab==='site'?siteBody(api):ui.mtab==='ig'?igBody(api):ui.mtab==='fb'?fbBody(api):soonBody(ui.mtab));
+      :ui.mtab==='site'?siteBody(api):ui.mtab==='ig'?igBody(api):ui.mtab==='fb'?fbBody(api):ui.mtab==='yt'?ytBody(api):soonBody(ui.mtab));
 }
 window.addEventListener('mt-meta',()=>{ if(isOpen()) rerender(); });
 let rsT=null;
