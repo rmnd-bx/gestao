@@ -150,7 +150,7 @@ function kbItem(x){
     const keys=e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); done(false); }
       else if(e.key==='Enter'&&(e.target===tit||e.ctrlKey||e.metaKey)){ e.preventDefault(); done(true); } };
     const box=h('div',{class:'card esp-card-edit',onkeydown:keys},tit,desc,
-      h('div',{class:'esp-kb-new-row'},h('span',{class:'esp-kb-hint'},'Ctrl+Enter salva · Esc cancela'),h('span',{class:'spacer'}),
+      h('div',{class:'esp-kb-new-row'},h('span',{class:'spacer'}),
         h('button',{type:'button',class:'btn-mini',onclick:()=>done(false)},'Cancelar'),
         h('button',{type:'button',class:'btn-mini primary',onclick:()=>done(true)},'Salvar')));
     box.addEventListener('focusout',e=>{ if(!box.contains(e.relatedTarget)) setTimeout(()=>{ if(!box.contains(document.activeElement)) done(true); }); });
@@ -182,7 +182,7 @@ function kbAddBox(c){
   const keys=e=>{ if(e.key==='Escape'){ e.stopPropagation(); close(); } else if(e.key==='Enter'&&(e.target===inp||e.ctrlKey||e.metaKey)){ e.preventDefault(); add(); } };
   setTimeout(()=>{ if(inp.isConnected&&!inp.closest('.esp-kb-new').contains(document.activeElement)) inp.focus(); });
   return h('div',{class:'card esp-kb-new',onkeydown:keys},inp,desc,
-    h('div',{class:'esp-kb-new-row'},h('span',{class:'esp-kb-hint'},'Enter adiciona · Esc fecha'),h('span',{class:'spacer'}),
+    h('div',{class:'esp-kb-new-row'},h('span',{class:'spacer'}),
       h('button',{type:'button',class:'btn-mini',onclick:close},'Fechar'),
       h('button',{type:'button',class:'btn-mini primary',onclick:add},'Adicionar')));
 }
