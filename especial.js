@@ -439,14 +439,17 @@ const ytOk=()=>!!yt&&(!!yt.rt||yt.exp>Date.now()+30000);
 const ytStore=()=>{ try{ yt?localStorage.setItem(YKEY,JSON.stringify(yt)):localStorage.removeItem(YKEY); }catch(e){} };
 function ytConnect(){ location.href=BRIDGE+'/google/login?kind=yt&return='+encodeURIComponent(location.origin+location.pathname); }
 function ytDisconnect(){ yt=null; ytStore(); Object.keys(M.cache).forEach(k=>{ if(k.startsWith('yt|')) delete M.cache[k]; }); rerender(); }
-A.onRoute.push((v,sub)=>{
+function ytFromRoute(v,sub){
+  if(sub&&/^yt(_err)?%3D/i.test(sub)){ try{ sub=decodeURIComponent(sub); }catch(e){} }
   if(v!=='metricas'||!sub||!/^yt(_err)?=/.test(sub)) return;
   const q=new URLSearchParams(sub);
   if(q.get('yt')){ yt={access:q.get('yt'),exp:Date.now()+(+q.get('yexp')||3600)*1000,rt:q.get('yrt')||''}; ytErr=''; ytStore(); }
   else ytErr=q.get('yt_err')||'Login não concluído.';
   ui.mtab='yt'; saveUi();
   location.replace(location.pathname+'#projetos/'+ID);   // troca o endereço com o token sem deixar no histórico
-});
+}
+A.onRoute.push(ytFromRoute);
+if(A.route) ytFromRoute(A.route.view,A.route.sub);   // sistema aberto direto na volta do login
 async function ytFresh(){
   if(yt&&yt.exp>Date.now()+60000) return true;
   if(!yt||!yt.rt) return false;
