@@ -21,7 +21,8 @@ const DEF={
   ],
   ferramentas:[],
   ga:'',                      // ID da propriedade GA4 do 1banda.com (o site ainda não tem tag)
-  ig:'17841470521171371'      // Instagram profissional @portal1banda
+  ig:'17841470521171371',     // Instagram profissional @portal1banda
+  fb:'783544994831406'        // Página do Facebook 1banda
 };
 const COLS=[{id:'backlog',name:'Backlog'},{id:'doing',name:'Em andamento'},{id:'done',name:'Concluído'}];
 const COBR=[{id:'mensal',name:'Mensal'},{id:'anual',name:'Anual'},{id:'unico',name:'Único'}];
@@ -207,11 +208,13 @@ function kanban(){
 /* ---------- métricas ---------- */
 const M={cache:{},loading:{},err:{}};
 const MPER=[{id:'7',name:'7 dias'},{id:'14',name:'14 dias'},{id:'28',name:'28 dias'}];
-const MTABS=[{id:'site',name:'Site'},{id:'ig',name:'Instagram'}];
+const MTABS=[{id:'site',name:'Site'},{id:'ig',name:'Instagram'},{id:'fb',name:'Facebook'},{id:'yt',name:'YouTube'},{id:'tt',name:'TikTok'},{id:'pin',name:'Pinterest'}];
+const FSER=[{id:'views',name:'Visualizações'},{id:'reach',name:'Alcance'}];
+let fSer=0;
 const SSER=[{id:'activeUsers',name:'Usuários'},{id:'sessions',name:'Sessões'},{id:'screenPageViews',name:'Visualizações'}];
 const ISER=[{id:'reach',name:'Alcance'},{id:'follows',name:'Novos seguidores'}];
 let sSer=0, iSer=0;
-const mkey=()=>ui.mtab+'|'+ui.period+'|'+(ui.mtab==='site'?D.ga:D.ig);
+const mkey=()=>ui.mtab+'|'+ui.period+'|'+(ui.mtab==='site'?D.ga:ui.mtab==='fb'?D.fb:D.ig);
 const done=(key,fn)=>{ M.loading[key]=false; fn&&fn(); if(isOpen()) rerender(); };
 
 async function loadSite(key){
@@ -342,6 +345,97 @@ function igBody(api){
       })):h('p',{class:'mt-empty'},'Nenhum post publicado ainda.')),
     h('p',{class:'mt-fine'},'Fonte: Instagram (Meta) · @'+(a.username||'portal1banda')+' · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})));
 }
+/* Facebook: Página 1banda, com o token da Página (vem do mesmo login da Meta). */
+async function fbPage(api){
+  const r=await api.graph('me/accounts',{fields:'id,name,access_token,followers_count,fan_count,link,picture{url}',limit:100});
+  const pg=(r.data||[]).find(p=>p.id===D.fb);
+  if(!pg) throw new Error('sem-pagina');
+  return pg;
+}
+async function pgGet(pg,path,params){
+  const q=new URLSearchParams({...(params||{}),access_token:pg.access_token});
+  const j=await fetch('https://graph.facebook.com/v22.0/'+path+'?'+q).then(r=>r.json()).catch(()=>({}));
+  if(j.error){ const e=new Error(j.error.message||'graph'); e.code=j.error.code; throw e; }
+  return j;
+}
+const FB_M=['page_media_view','page_total_media_view_unique','page_post_engagements','page_views_total','page_daily_follows_unique'];
+async function loadFbPage(key){
+  const api=MT(); M.loading[key]=true; M.err[key]=''; rerender();
+  try{
+    const pg=await fbPage(api);
+    const days=+ui.period, now=Math.floor(Date.now()/1000);
+    const cur={since:now-days*86400,until:now}, prev={since:now-2*days*86400,until:now-days*86400};
+    const get=async R=>{ const out={}; const res=await Promise.allSettled(FB_M.map(m=>pgGet(pg,pg.id+'/insights',{metric:m,period:'day',...R})));
+      res.forEach((x,i)=>{ out[FB_M[i]]=x.status==='fulfilled'?((x.value.data||[])[0]||{}).values||[]:[]; }); return out; };
+    const [c,p,posts]=await Promise.all([get(cur),get(prev),
+      pgGet(pg,pg.id+'/posts',{fields:'id,message,created_time,permalink_url,full_picture,shares,reactions.summary(true).limit(0),comments.summary(true).limit(0)',limit:6}).catch(()=>({data:[]}))]);
+    const sum=v=>v.reduce((s,x)=>s+(+x.value||0),0);
+    const tot=o=>({views:sum(o.page_media_view),reach:sum(o.page_total_media_view_unique),eng:sum(o.page_post_engagements),visits:sum(o.page_views_total),follows:sum(o.page_daily_follows_unique)});
+    const byDay={};
+    [['page_media_view',0],['page_total_media_view_unique',1]].forEach(([m,k])=>c[m].forEach(v=>{ const d=api.ymd(new Date(Date.parse(v.end_time)-12*3600e3)); (byDay[d]=byDay[d]||[0,0])[k]=+v.value||0; }));
+    const daily=[]; for(let d=new Date((cur.since+86400)*1000);d<=new Date(now*1000);d=api.addDays(d,1)){ const k=api.ymd(d); daily.push({date:k,v:byDay[k]||[0,0]}); }
+    M.cache[key]={at:new Date(),pg:{name:pg.name,link:pg.link,pic:pg.picture&&pg.picture.data&&pg.picture.data.url,followers:pg.followers_count,fans:pg.fan_count},tc:tot(c),tp:tot(p),daily,posts:posts.data||[]};
+  }catch(e){
+    M.err[key]=e.message==='expirou'?'A conexão com a Meta expirou. Clique em Conectar.'
+      :e.message==='sem-pagina'?'A Página 1banda não apareceu entre as Páginas liberadas na conexão da Meta. Reconecte a Meta (aba Métricas → Instagram → Desconectar e Conectar) e deixe a Página 1banda marcada.'
+      :'Não foi possível carregar o Facebook ('+e.message+').';
+  }
+  done(key);
+}
+function fbBody(api){
+  if(!api.igOk()){
+    api.loadFb().catch(()=>{});
+    return h('div',{class:'mt-connect'},h('h2',null,'Conectar o Facebook'),
+      h('p',null,'Usa o mesmo login da Meta do Instagram.'),
+      h('button',{type:'button',class:'btn btn-primary',onclick:()=>api.igConnect()},'Conectar'));
+  }
+  const key=mkey(), d=M.cache[key];
+  if(M.err[key]) return h('p',{class:'mt-err'},M.err[key]);
+  if(!d){ if(!M.loading[key]) setTimeout(()=>loadFbPage(key)); return h('p',{class:'mt-empty big'},'Carregando dados do Facebook…'); }
+  const c=d.tc, p=d.tp, a=d.pg;
+  const chart=api.lineChart(d.daily,fSer,FSER[fSer].name,FSER); requestAnimationFrame(()=>chart._draw());
+  const n=x=>(x&&x.summary&&x.summary.total_count)||0;
+  return h('div',{class:'esp-mt'},
+    h('a',{class:'mt-ig-prof',href:a.link||'https://www.facebook.com/'+D.fb,target:'_blank',rel:'noopener noreferrer'},
+      a.pic?h('img',{src:a.pic,alt:'',referrerpolicy:'no-referrer'}):null,
+      h('span',null,h('strong',null,a.name||'1banda'),h('small',null,api.num(a.followers)+' seguidores · '+api.num(a.fans)+' curtidas na Página'))),
+    h('div',{class:'mt-kpis esp-kpis'},
+      h('div',{class:'mt-kpi'},h('div',{class:'tile-label'},'Seguidores'),h('div',{class:'mt-kpi-val'},api.num(a.followers)),
+        h('span',{class:'mt-delta '+(c.follows>0?'up':'flat')},c.follows>0?'▲ +'+api.num(c.follows)+' no período':'sem novos no período')),
+      api.kpi('Visualizações',c.views,p.views,api.num,'Vezes que os conteúdos da Página foram vistos'),
+      api.kpi('Alcance',c.reach,p.reach,api.num,'Pessoas que viram os conteúdos'),
+      api.kpi('Engajamento',c.eng,p.eng,api.num,'Reações, comentários, compartilhamentos e cliques nos posts'),
+      api.kpi('Visitas à Página',c.visits,p.visits,api.num),
+      api.kpi('Novos seguidores',c.follows,p.follows,api.num)),
+    h('section',{class:'mt-panel wide'},
+      h('div',{class:'mt-panel-head'},h('h3',{class:'mt-panel-title'},FSER[fSer].name+' por dia'),
+        api.tabs(FSER,FSER[fSer].id,id=>{ fSer=FSER.findIndex(s=>s.id===id); rerender(); },'Métrica do gráfico')),chart),
+    h('section',{class:'mt-panel'},
+      h('h3',{class:'mt-panel-title'},'Posts mais recentes'),
+      d.posts.length?h('ol',{class:'mt-posts esp-posts'},d.posts.map(m=>h('li',null,h('a',{href:m.permalink_url,target:'_blank',rel:'noopener noreferrer',class:'mt-post'},
+        h('div',{class:'mt-post-img'},m.full_picture?h('img',{src:m.full_picture,alt:'',loading:'lazy',referrerpolicy:'no-referrer'}):null),
+        h('div',{class:'mt-post-body'},h('p',{class:'mt-post-cap'},(m.message||'Sem texto').split('\n')[0]),
+          h('div',{class:'mt-post-meta'},new Date(m.created_time).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' · '+api.num(n(m.reactions))+' reações · '+api.num(n(m.comments))+' coment. · '+api.num(m.shares&&m.shares.count)+' compart.'))))))
+        :h('p',{class:'mt-empty'},'Nenhum post publicado ainda.')),
+    h('p',{class:'mt-fine'},'Fonte: Facebook (Meta) · Página '+(a.name||'1banda')+' · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})));
+}
+const SOON={
+  yt:{t:'YouTube',url:'https://www.youtube.com/@portal1banda',what:['Inscritos, visualizações e vídeos do canal','Tempo assistido e visualizações por dia','Vídeos mais vistos'],
+    how:'Falta liberar a API do YouTube no projeto Google do sistema e entrar com a conta Google dona do canal @portal1banda.'},
+  tt:{t:'TikTok',url:'https://www.tiktok.com/@portal1banda',what:['Seguidores, curtidas e quantidade de vídeos','Visualizações, curtidas, comentários e compartilhamentos de cada vídeo'],
+    how:'O TikTok só libera esses dados para um app cadastrado no TikTok for Developers. Falta criar esse app e autorizar com a conta @portal1banda.'},
+  pin:{t:'Pinterest',url:'',what:['Seguidores e pins','Impressões, salvamentos e cliques por dia','Pins com melhor desempenho'],
+    how:'O Pinterest só libera esses dados para um app cadastrado no Pinterest Developers, que passa por aprovação. Falta criar esse app e autorizar com a conta do 1banda.'}
+};
+function soonBody(id){
+  const s=SOON[id]; if(!s) return null;
+  return h('div',{class:'mt-connect'},
+    h('h2',null,s.t),h('p',{class:'mt-badge'},'Ainda não conectado'),
+    h('p',null,'O que vai aparecer aqui:'),
+    h('ul',{class:'esp-steps'},s.what.map(w=>h('li',null,w))),
+    h('p',{class:'mt-fine'},s.how),
+    s.url?h('a',{class:'btn btn-sm',href:s.url,target:'_blank',rel:'noopener noreferrer'},'Abrir o perfil'):null);
+}
 function metrics(){
   const api=MT();
   const key=mkey();
@@ -354,7 +448,7 @@ function metrics(){
     h('div',{class:'pj-group-head'},h('h3',null,'Métricas')),
     bar,
     !api?h('p',{class:'mt-err'},'O módulo de Métricas não carregou. Atualize a página.')
-      :ui.mtab==='site'?siteBody(api):igBody(api));
+      :ui.mtab==='site'?siteBody(api):ui.mtab==='ig'?igBody(api):ui.mtab==='fb'?fbBody(api):soonBody(ui.mtab));
 }
 window.addEventListener('mt-meta',()=>{ if(isOpen()) rerender(); });
 let rsT=null;
