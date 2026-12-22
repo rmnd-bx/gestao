@@ -142,7 +142,6 @@ function moveTo(id,col,beforeId){
 // Mesmo visual do quadro do TO-DO (.col / .col-head / .col-body / .card), sem responsável nem data.
 let kbOpenAdd='';   // coluna com o campo de nova tarefa aberto
 function kbItem(x){
-  const ci=COLS.findIndex(c=>c.id===x.col);
   if(kbEdit===x.id){
     const inp=h('textarea',{class:'input esp-kb-in',rows:3,'aria-label':'Texto da tarefa'},x.text);
     const done=keep=>{ const t=inp.value.trim(); kbEdit='';
@@ -157,8 +156,6 @@ function kbItem(x){
       onkeydown:e=>{ if(e.key==='Enter'&&e.target===c){ e.preventDefault(); kbEdit=x.id; rerender(); } }},
     h('p',{class:'card-title'},x.text),
     h('div',{class:'card-foot esp-kb-foot'},
-      ci>0?ib(I.left,'Mover para '+COLS[ci-1].name,()=>moveTo(x.id,COLS[ci-1].id)):null,
-      ci<COLS.length-1?ib(I.right,'Mover para '+COLS[ci+1].name,()=>moveTo(x.id,COLS[ci+1].id)):null,
       h('span',{class:'spacer'}),
       h('button',{type:'button',class:'esp-kb-link',onclick:()=>{ kbEdit=x.id; rerender(); }},'Editar'),
       ib(I.x,'Excluir tarefa',()=>{ if(!confirm('Excluir a tarefa "'+x.text+'"?')) return; save({kanban:D.kanban.filter(y=>y.id!==x.id)},'Tarefa excluída'); },'danger')));
@@ -210,7 +207,7 @@ function kanban(){
     h('div',{class:'pj-group-head'},h('h3',null,'Kanban'),
       h('span',{class:'pj-kick-count'},k.filter(x=>x.col!=='done').length+' em aberto')),
     h('div',{class:'esp-board'+(ui.doneOpen?' done-open':'')},COLS.map(kbCol)),
-    h('p',{class:'mt-fine'},'Arraste os cards entre as colunas ou use as setas. Clique duas vezes no card para editar.'));
+    h('p',{class:'mt-fine'},'Arraste os cards entre as colunas. Clique duas vezes no card para editar.'));
 }
 
 /* ---------- métricas ---------- */

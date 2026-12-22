@@ -59,7 +59,7 @@
 
 @media (max-width:1280px){.esp-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:900px){
-  .esp-board,.esp-board.done-open{grid-template-columns:1fr}
+  .esp-board{grid-template-columns:1fr}
   .esp-tools .esp-tr,.esp-tools.ed .esp-tr{grid-template-columns:1fr 1fr}
   .esp-tools .esp-tr.th{display:none}
   .esp-tools.ed .esp-tr{border-bottom:1px solid var(--line);padding-bottom:12px}
@@ -76,8 +76,8 @@
 }
 
 /* Kanban do projeto especial: mesmo visual do quadro do TO-DO, com altura pelo conteúdo */
-.esp-board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 280px;gap:18px;align-items:start}
-.esp-board.done-open{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* Largura igual à das 5 colunas do TO-DO (mesmo gap de 18px); sobra espaço à direita. */
+.esp-board{display:grid;--esp-colw:max(250px,calc((100% - 66px) / 5));grid-template-columns:repeat(3,var(--esp-colw));justify-content:start;gap:18px;align-items:start}
 .esp-board .col{min-height:220px}
 .esp-board .col.esp-col-closed{min-height:0}
 .esp-board .col-body{overflow:visible;flex:none}
