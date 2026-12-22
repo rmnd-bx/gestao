@@ -368,7 +368,9 @@ async function loadFbPage(key){
     const get=async R=>{ const out={}; const res=await Promise.allSettled(FB_M.map(m=>pgGet(pg,pg.id+'/insights',{metric:m,period:'day',...R})));
       res.forEach((x,i)=>{ out[FB_M[i]]=x.status==='fulfilled'?((x.value.data||[])[0]||{}).values||[]:[]; }); return out; };
     const [c,p,posts]=await Promise.all([get(cur),get(prev),
-      pgGet(pg,pg.id+'/posts',{fields:'id,message,created_time,permalink_url,full_picture,shares,reactions.summary(true).limit(0),comments.summary(true).limit(0)',limit:6}).catch(()=>({data:[]}))]);
+      // Reações e comentários pedem uma permissão a mais da Meta; sem ela, mostra os posts sem esses números.
+      pgGet(pg,pg.id+'/posts',{fields:'id,message,created_time,permalink_url,full_picture,shares,reactions.summary(true).limit(0),comments.summary(true).limit(0)',limit:6})
+        .catch(()=>pgGet(pg,pg.id+'/posts',{fields:'id,message,created_time,permalink_url,full_picture,shares',limit:6})).catch(()=>({data:[]}))]);
     const sum=v=>v.reduce((s,x)=>s+(+x.value||0),0);
     const tot=o=>({views:sum(o.page_media_view),reach:sum(o.page_total_media_view_unique),eng:sum(o.page_post_engagements),visits:sum(o.page_views_total),follows:sum(o.page_daily_follows_unique)});
     const byDay={};
@@ -415,7 +417,7 @@ function fbBody(api){
       d.posts.length?h('ol',{class:'mt-posts esp-posts'},d.posts.map(m=>h('li',null,h('a',{href:m.permalink_url,target:'_blank',rel:'noopener noreferrer',class:'mt-post'},
         h('div',{class:'mt-post-img'},m.full_picture?h('img',{src:m.full_picture,alt:'',loading:'lazy',referrerpolicy:'no-referrer'}):null),
         h('div',{class:'mt-post-body'},h('p',{class:'mt-post-cap'},(m.message||'Sem texto').split('\n')[0]),
-          h('div',{class:'mt-post-meta'},new Date(m.created_time).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' · '+api.num(n(m.reactions))+' reações · '+api.num(n(m.comments))+' coment. · '+api.num(m.shares&&m.shares.count)+' compart.'))))))
+          h('div',{class:'mt-post-meta'},new Date(m.created_time).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+(m.reactions?' · '+api.num(n(m.reactions))+' reações · '+api.num(n(m.comments))+' coment.':'')+' · '+api.num(m.shares&&m.shares.count)+' compart.'))))))
         :h('p',{class:'mt-empty'},'Nenhum post publicado ainda.')),
     h('p',{class:'mt-fine'},'Fonte: Facebook (Meta) · Página '+(a.name||'1banda')+' · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})));
 }
