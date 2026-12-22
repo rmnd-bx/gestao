@@ -422,7 +422,7 @@ function fbBody(api){
     h('p',{class:'mt-fine'},'Fonte: Facebook (Meta) · Página '+(a.name||'1banda')+' · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})));
 }
 const SOON={
-  pin:{t:'Pinterest',url:'',what:['Seguidores e pins','Impressões, salvamentos e cliques por dia','Pins com melhor desempenho'],
+  pin:{t:'Pinterest',url:'https://br.pinterest.com/portal1banda/',what:['Seguidores e pins','Impressões, salvamentos e cliques por dia','Pins com melhor desempenho'],
     how:'O Pinterest só libera esses dados para um app cadastrado no Pinterest Developers, que passa por aprovação. Falta criar esse app e autorizar com a conta do 1banda.'}
 };
 /* YouTube: login do Google com a conta dona do canal (pela ponte da Cloudflare), acesso salvo neste navegador
