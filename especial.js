@@ -78,16 +78,14 @@ const ib=(icon,label,fn,cls)=>h('button',{type:'button',class:'esp-ib'+(cls?' '+
 
 /* ---------- card na lista de projetos ---------- */
 function card(){
-  const n=daysRunning(), k=D.kanban||[];
-  const c=id=>k.filter(x=>x.col===id).length;
+  const n=daysRunning();
   return h('button',{type:'button',class:'pj-card esp-card',onclick:()=>{ location.hash='#projetos/'+ID; }},
     h('div',null,h('span',{class:'pj-label'},D.cliente||'1banda'),h('strong',{class:'pj-card-name'},D.nome||'Portal 1banda')),
     h('div',{class:'pj-card-mid'},
       h('div',{class:'esp-days sm'},h('strong',null,Math.max(0,n)),h('small',null,n===1?'dia':'dias')),
-      h('div',{class:'pj-card-info'},h('span',null,c('doing')+' em andamento · '+c('backlog')+' no backlog'),
-        h('small',null,'Projeto contínuo · '+c('done')+(c('done')===1?' tarefa concluída':' tarefas concluídas')))),
-    h('div',{class:'pj-card-foot'},h('span',{html:V.IC.cal,style:'display:flex'}),'Início '+V.fmtDate(D.inicio),
-      h('span',{class:'pj-tag esp'},'Contínuo')));
+      h('div',{class:'pj-card-info'},h('span',null,'1 etapa'),
+        h('small',null,'Projeto contínuo'))),
+    h('div',{class:'pj-card-foot'},h('span',{html:V.IC.cal,style:'display:flex'}),'Início '+V.fmtDate(D.inicio)));
 }
 
 /* ---------- cabeçalho ---------- */
