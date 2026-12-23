@@ -156,10 +156,10 @@ function kbItem(x){
     return box;
   }
   const c=h('div',{class:'card esp-kb-card'+(x.col==='done'?' is-done':''),draggable:'true','data-id':x.id,tabindex:'0',
-      title:'Clique duas vezes para editar',ondblclick:e=>{ if(e.target.closest('button')) return; kbEdit=x.id; rerender(); },
+      title:'Clique duas vezes para editar',ondblclick:e=>{ if(e.target.closest('button,a')) return; kbEdit=x.id; rerender(); },
       onkeydown:e=>{ if(e.key==='Enter'&&e.target===c){ e.preventDefault(); kbEdit=x.id; rerender(); } }},
-    h('p',{class:'card-title'},x.text),
-    x.desc?h('p',{class:'esp-kb-desc'},x.desc):null,
+    h('p',{class:'card-title',html:A.richText(x.text)}),
+    x.desc?h('p',{class:'esp-kb-desc',html:A.richText(x.desc)}):null,
     h('div',{class:'esp-kb-del'},ib(I.x,'Excluir tarefa',()=>{ if(!confirm('Excluir a tarefa "'+x.text+'"?')) return; save({kanban:D.kanban.filter(y=>y.id!==x.id)},'Tarefa excluída'); },'danger')));
   c.addEventListener('dragstart',e=>{ drag=x.id; c.classList.add('dragging'); e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain',x.id); }catch(_){} });
   c.addEventListener('dragend',()=>{ drag=null; c.classList.remove('dragging'); clearDrop(); });
@@ -637,10 +637,11 @@ function ttBody(api){
       d.histDays<2?h('p',{class:'mt-fine'},'O TikTok não informa o histórico: o sistema começou a registrar os seguidores hoje e a linha se forma a cada dia que a aba for aberta.'):null),
     h('section',{class:'mt-panel'},
       h('h3',{class:'mt-panel-title'},'Vídeos mais recentes'),
-      d.vids.length?h('ol',{class:'mt-posts esp-posts'},d.vids.slice(0,6).map(x=>h('li',null,h('a',{href:x.share_url,target:'_blank',rel:'noopener noreferrer',class:'mt-post'},
+      d.vids.length?h('ol',{class:'mt-posts esp-posts'},d.vids.map(x=>h('li',null,h('a',{href:x.share_url,target:'_blank',rel:'noopener noreferrer',class:'mt-post'},
         h('div',{class:'mt-post-img'},x.cover_image_url?h('img',{src:x.cover_image_url,alt:'',loading:'lazy',referrerpolicy:'no-referrer'}):null),
         h('div',{class:'mt-post-body'},h('p',{class:'mt-post-cap'},(x.title||x.video_description||'Sem legenda').split('\n')[0]),
-          h('div',{class:'mt-post-meta'},new Date(x.create_time*1000).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' · '+api.num(x.view_count)+' visualizações · '+api.num(x.like_count)+' curtidas · '+api.num(x.comment_count)+' coment.'))))))
+          h('div',{class:'mt-post-meta'},new Date(x.create_time*1000).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})),
+          h('dl',{class:'mt-post-stats'},[['Visualizações',x.view_count],['Curtidas',x.like_count],['Comentários',x.comment_count],['Compart.',x.share_count]].map(([k,v])=>h('div',null,h('dt',null,k),h('dd',null,api.num(v||0))))))))))
         :h('p',{class:'mt-empty'},'Nenhum vídeo publicado ainda.')),
     h('p',{class:'mt-fine'},'Fonte: TikTok · atualizado às '+d.at.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})),
     disc);

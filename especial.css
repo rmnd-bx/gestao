@@ -111,3 +111,5 @@
 .esp-kb-desc{margin:-4px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
 .esp-kb-card.is-done .esp-kb-desc{color:var(--faint)}
 .esp-kb-tit{height:38px;padding:8px 10px;font-size:13.5px;font-weight:700}
+.esp-kb-card a{color:#7cc0f5;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.esp-kb-card a:hover{color:var(--fg)}
